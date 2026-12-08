@@ -1,0 +1,14 @@
+{
+  "files": {
+    "includes": ["**", "!!**/dist", "!!**/node_modules", "!!test-results", "!!package-lock.json"]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 105 },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "style": { "noDescendingSpecificity": "off" },
+      "a11y": { "useButtonType": "off" }
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "klipby",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@11.20.0",
+  "engines": {
+    "node": ">=24.15"
+  },
+  "scripts": {
+    "build:mac": "sh apps/macos/build.sh",
+    "setup": "node apps/server/src/main.ts setup",
+    "recover": "node apps/server/src/main.ts recover",
+    "dev": "npm run build && node --watch apps/server/src/main.ts dev",
+    "build": "npm run build --workspace @klipby/web",
+    "start": "node apps/server/src/main.ts",
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --maxWorkers=4 --exclude \"**/*.spec.ts\"",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "@klipby/protocol": "1.0.0",
+    "@klipby/crypto": "1.0.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
+}

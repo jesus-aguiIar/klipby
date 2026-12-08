@@ -1,0 +1,7 @@
+{
+  "origin": "https://192.168.1.30:8443",
+  "bind": "192.168.1.30",
+  "cert": "C:/Klipby/tls/lan.pem",
+  "key": "C:/Klipby/tls/lan-key.pem",
+  "data": "C:/Klipby/data"
+}

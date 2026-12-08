@@ -1,0 +1,15 @@
+{
+  "name": "@klipby/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/express": "5.0.6"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "@klipby/crypto": "1.0.0",
+    "@klipby/protocol": "1.0.0",
+    "zod": "4.6.7"
+  }
+}

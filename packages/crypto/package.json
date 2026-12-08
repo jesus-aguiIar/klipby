@@ -1,0 +1,11 @@
+{
+  "name": "@klipby/crypto",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "jose": "6.3.0",
+    "@klipby/protocol": "1.0.0"
+  }
+}
