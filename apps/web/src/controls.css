@@ -38,12 +38,6 @@ button.choice {
   border-color: transparent;
   color: var(--dim);
 }
-.advanced button.choice {
-  background: var(--panel);
-  color: var(--dim);
-  border-radius: 12px;
-  box-shadow: var(--shadow);
-}
 button.choice[aria-expanded="true"] {
   background: var(--soft);
   border-color: transparent;
@@ -111,28 +105,64 @@ button.choice[aria-expanded="true"] svg {
     gap: 6px;
   }
 }
-dialog.confirmation h2 {
+.popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(350px, 100vw - 24px);
+  color: var(--ink);
+  background: var(--panel);
+  padding: 19px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow:
+    0 3px 10px #0a1d2410,
+    0 16px 44px light-dark(#142b3221, #0006);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  text-align: left;
+  white-space: normal;
+  font-size: 0.9rem;
+  font-weight: 420;
+}
+.popover:not(:popover-open) {
+  display: none;
+}
+.popover h2 {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  font-size: 1rem;
 }
-.confirmation h2 svg {
-  color: var(--danger);
-  width: 22px;
-  height: 22px;
+.popover p {
+  color: var(--dim);
+  line-height: 1.55;
 }
-dialog .cluster > button:first-child {
+.popover .cluster {
+  justify-content: flex-end;
+}
+.popover .cluster > button:first-child {
   background: var(--field);
   color: var(--ink);
 }
-dialog .cluster > button:first-child:hover {
-  background: var(--hover);
+.confirmation h2 svg {
+  color: var(--danger);
 }
-@media (max-width: 400px) {
-  dialog.confirmation {
-    padding: 20px;
+.security h2 svg {
+  color: var(--accent);
+}
+.security .link {
+  background: var(--field);
+}
+.popover :is(button, a.link) {
+  white-space: normal;
+  min-height: 42px;
+}
+@media (max-width: 440px) {
+  .popover {
+    padding: 16px;
   }
-  dialog.confirmation .cluster {
+  .confirmation .cluster {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
   }
@@ -182,33 +212,28 @@ dialog .cluster > button:first-child:hover {
   }
 }
 
-@media (max-width: 540px) {
-  .advanced .choice:first-child {
-    flex: 1 1 100%;
-  }
-  .advanced .choice:nth-child(2) {
-    flex: 1 1 150px;
-  }
-  .advanced button.choice {
-    padding-inline: 10px;
-    gap: 7px;
-  }
-  .advanced button:not(.choice) {
-    padding-inline: 10px;
-  }
-  .advanced .link {
-    width: 100%;
-  }
+.popover.clip-menu {
+  width: min(190px, 100vw - 24px);
+  padding: 6px;
+  gap: 2px;
 }
-@media (max-width: 360px) {
-  .advanced .choice:nth-child(2) {
-    flex-basis: 140px;
-  }
-  .advanced .choice:nth-child(2) > svg:first-child {
-    display: none;
-  }
-  .advanced button:not(.choice) {
-    gap: 5px;
-    padding-inline: 7px;
-  }
+.popover.clip-menu button {
+  justify-content: flex-start;
+  width: 100%;
+  gap: 10px;
+  min-height: 44px;
+}
+.popover.advanced {
+  gap: 11px;
+  align-items: stretch;
+}
+.popover.advanced .choice,
+.popover.advanced > button {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 44px;
+}
+.popover.advanced .row {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
 }

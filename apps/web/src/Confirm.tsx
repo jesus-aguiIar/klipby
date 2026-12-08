@@ -1,58 +1,38 @@
 import { TriangleAlert } from "lucide-react";
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { type ReactNode, useState } from "react";
+import { Popover } from "./Popover";
 
 type Prompt = { title: string; detail: string; action: string; onAccept: () => void };
-export function ConfirmDialog({
+export function ConfirmPopover({
+  anchor,
   title,
   detail,
   action,
   onAccept,
   onCancel,
-}: Prompt & { onCancel: () => void }) {
-  const id = useId();
-  const ref = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    el?.showModal();
-    return () => el?.close();
-  }, []);
-  useLayoutEffect(() => {
-    window.addEventListener("hashchange", onCancel);
-    return () => window.removeEventListener("hashchange", onCancel);
-  }, [onCancel]);
-  return createPortal(
-    <dialog
-      className="confirmation"
-      ref={ref}
-      aria-labelledby={id}
-      aria-describedby={`${id}-detail`}
-      onCancel={onCancel}
-    >
-      <div className="stack">
-        <h2 id={id}>
-          <TriangleAlert />
-          {title}
-        </h2>
-        <p id={`${id}-detail`}>{detail}</p>
-        <div className="cluster">
-          <button type="button" onClick={onCancel}>
-            Cancelar
-          </button>
-          <button
-            type="button"
-            className="destructive"
-            onClick={() => {
-              ref.current?.close();
-              onAccept();
-            }}
-          >
-            {action}
-          </button>
-        </div>
+}: Prompt & { anchor: HTMLButtonElement; onCancel: () => void }) {
+  return (
+    <Popover anchor={anchor} title={title} close={onCancel} className="confirmation">
+      <h2>
+        <TriangleAlert />
+        {title}
+      </h2>
+      <p>{detail}</p>
+      <div className="cluster">
+        <button
+          type="button"
+          onClick={() => {
+            onCancel();
+            anchor.focus({ preventScroll: true });
+          }}
+        >
+          Cancelar
+        </button>
+        <button type="button" className="destructive" onClick={onAccept}>
+          {action}
+        </button>
       </div>
-    </dialog>,
-    document.body,
+    </Popover>
   );
 }
 export function ConfirmButton({
@@ -60,18 +40,25 @@ export function ConfirmButton({
   className,
   ...prompt
 }: Prompt & { children: ReactNode; className?: string }) {
-  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   return (
     <>
-      <button className={className} type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button
+        className={className}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={!!anchor}
+        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
+      >
         {children}
       </button>
-      {open && (
-        <ConfirmDialog
+      {anchor && (
+        <ConfirmPopover
           {...prompt}
-          onCancel={() => setOpen(false)}
+          anchor={anchor}
+          onCancel={() => setAnchor(null)}
           onAccept={() => {
-            setOpen(false);
+            setAnchor(null);
             prompt.onAccept();
           }}
         />

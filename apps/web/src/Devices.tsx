@@ -81,7 +81,7 @@ export function Devices({
           <h2>
             {mobile
               ? seconds
-                ? "Escanea con la cámara del móvil"
+                ? "Escanea el QR o copia el enlace"
                 : "Añade otro dispositivo"
               : seconds
                 ? "Enlace para este equipo"
@@ -90,11 +90,11 @@ export function Devices({
           <p>
             {mobile
               ? seconds
-                ? "Abre el enlace en el teléfono, solicita la vinculación y compara las huellas antes de aprobar."
-                : "Conecta el móvil a la misma red y verifica que reconoce el certificado HTTPS de Klipby."
+                ? "Abre la invitación en el otro dispositivo y solicita la vinculación. Compara las huellas antes de aprobar."
+                : "Conecta ambos dispositivos a la misma red y verifica que reconocen el certificado HTTPS de Klipby."
               : seconds
                 ? "Copia el enlace y ábrelo en otro navegador o perfil de este mismo equipo."
-                : "El servidor solo está disponible en este equipo. Para vincular un móvil con QR, configura HTTPS en tu red local."}
+                : "Esta dirección solo funciona en este equipo. Para vincular otros dispositivos mediante QR o enlace, configura HTTPS en tu red local."}
           </p>
           {count >= 10 && <p>Límite de 10 dispositivos. Revoca uno para liberar espacio.</p>}
           {invite && invite.until > now ? (

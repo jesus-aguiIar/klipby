@@ -1,5 +1,6 @@
 @import "tailwindcss" source("./");
 @import "./layout.css";
+@import "./shell.css";
 @import "./clips.css";
 @import "./welcome.css";
 @import "./controls.css";
@@ -7,26 +8,25 @@
 :root {
   font-family: "Inter Variable", Inter, system-ui, sans-serif;
   color-scheme: light dark;
-  --canvas: light-dark(#f7f8fb, #131419);
-  --rail: light-dark(#ffffff, #18191f);
-  --panel: light-dark(#fff, #1e2029);
-  --field: light-dark(#f4f5f8, #171820);
-  --hover: light-dark(#eaecf4, #303240);
-  --ink: light-dark(#1b1c2b, #f4f4fb);
-  --dim: light-dark(#60647a, #b5b9cc);
-  --muted: light-dark(#6e738a, #a1a7bb);
-  --line: light-dark(#23244816, #d7dcff19);
-  --accent: light-dark(#5b40cf, #bdaeff);
-  --primary: light-dark(#6548d8, #ab97ff);
-  --on-primary: light-dark(white, #211745);
-  --soft: light-dark(#f0edff, #332d50);
-  --good: light-dark(#127557, #72dfb4);
-  --danger: light-dark(#b0344d, #ffa1ad);
-  --amber: light-dark(#945810, #ffca70);
-  --ring: light-dark(#8877c4, #a392e4);
-  --halo: color-mix(in srgb, var(--accent) 6%, transparent);
-  --shadow: 0 1px 2px #15163806, 0 4px 14px #15163803;
-  --radius: 16px;
+  --canvas: light-dark(#fcfdfd, #121617);
+  --panel: light-dark(#ffffff, #1b2022);
+  --field: light-dark(#f1f4f5, #242b2d);
+  --hover: light-dark(#eaf0f0, #30393b);
+  --ink: light-dark(#171d20, #edf3f2);
+  --dim: light-dark(#59656c, #acb9bd);
+  --muted: light-dark(#68757b, #98a8ad);
+  --line: light-dark(#192e3819, #e2f9fa1a);
+  --accent: light-dark(#1c594e, #9fdccb);
+  --primary: light-dark(#225b51, #a5dfcf);
+  --on-primary: light-dark(#ffffff, #0e3029);
+  --soft: light-dark(#e6f1ee, #223c37);
+  --good: light-dark(#23735c, #8ed6bd);
+  --danger: light-dark(#ad3742, #ffaaaa);
+  --amber: light-dark(#905910, #f5c782);
+  --ring: light-dark(#568c82, #81b4a9);
+  --halo: color-mix(in srgb, var(--accent) 7%, transparent);
+  --shadow: 0 1px 3px light-dark(#152e3506, #0002), 0 5px 20px light-dark(#152e3506, #0001);
+  --radius: 15px;
   --space: 8px;
   --control-text: 0.875rem;
   --safe-x: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
@@ -44,6 +44,7 @@
 }
 body {
   font-size: 0.9375rem;
+  letter-spacing: -0.012em;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
@@ -53,14 +54,14 @@ body {
 svg {
   width: 18px;
   height: 18px;
-  stroke-width: 1.8;
+  stroke-width: 1.7;
   flex: none;
 }
 h1,
 h2,
 h3,
 .logo {
-  font-weight: 660;
+  font-weight: 630;
   line-height: 1.25;
   letter-spacing: -0.025em;
   text-wrap: balance;
@@ -105,7 +106,7 @@ a.link,
   min-height: 40px;
   padding: 8px 13px;
   max-width: 100%;
-  font-weight: 560;
+  font-weight: 530;
   font-size: var(--control-text);
   line-height: 1.35;
   color: var(--dim);
@@ -135,12 +136,12 @@ button.destructive {
   font-weight: 610;
 }
 button.primary:enabled {
-  box-shadow: 0 2px 5px #4024ae1c;
+  box-shadow: 0 2px 4px #122d2612;
 }
 button.primary:disabled {
   opacity: 1;
-  background: light-dark(#e8e4f9, #3a3750);
-  color: light-dark(#685e86, #bbb4d4);
+  background: var(--soft);
+  color: var(--dim);
 }
 button.destructive {
   background: light-dark(#b02a46, #fda1ad);
@@ -286,7 +287,7 @@ dialog {
 }
 #root > .notice {
   position: sticky;
-  bottom: 88px;
+  bottom: max(env(safe-area-inset-bottom), calc(14px + var(--bottom-nav, 0px)));
   z-index: 3;
   max-width: 640px;
   margin: 12px auto;
@@ -299,14 +300,11 @@ dialog {
   color: var(--ink);
 }
 dialog::backdrop {
-  background: #0d0e2266;
+  background: #09181755;
   backdrop-filter: blur(3px);
 }
-dialog .cluster {
-  justify-content: flex-end;
-}
-dialog p {
-  color: var(--dim);
+html:has(dialog[open]) {
+  overflow: hidden;
 }
 @media (hover: hover) {
   button:enabled:hover,
@@ -382,7 +380,7 @@ dialog p {
 
 /* Protect the entire document, including portals and open dialogs. */
 html:is([data-private], [data-locking]) body,
-html:is([data-private], [data-locking]) dialog {
+html:is([data-private], [data-locking]) :is(dialog, [popover], .choice-list) {
   visibility: hidden;
 }
 .shell[hidden] {
@@ -399,7 +397,7 @@ html:is([data-private], [data-locking]) dialog {
   min-width: 0;
   gap: 18px;
   padding: clamp(20px, 5vw, 34px);
-  box-shadow: 0 15px 55px #15163809;
+  box-shadow: var(--shadow);
 }
 .vault-brand,
 .vault-title,
@@ -471,7 +469,7 @@ html:is([data-private], [data-locking]) dialog {
 }
 .vault-log summary {
   font-size: 0.9rem;
-  font-weight: 560;
+  font-weight: 530;
   min-height: 36px;
 }
 .vault-log summary::after {
@@ -505,20 +503,6 @@ html:is([data-private], [data-locking]) dialog {
   font-size: 0.84rem;
 }
 @media (max-width: 540px) {
-  .content > header:has([aria-label="Bloquear bóveda"]) .mobile-logo,
-  .content > header:has([aria-label="Bloquear bóveda"]) .connection span {
-    display: none;
-  }
-  .content > header:has([aria-label="Bloquear bóveda"]) .connection svg {
-    display: block;
-  }
-  .content > header:has([aria-label="Bloquear bóveda"]) .cluster {
-    gap: 1px;
-  }
-  .content > header:has([aria-label="Bloquear bóveda"]) .connection {
-    padding: 6px;
-    gap: 3px;
-  }
   .vault-log .row {
     gap: 2px;
   }

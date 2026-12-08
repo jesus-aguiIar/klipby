@@ -6,9 +6,11 @@ import {
   ChevronLeft,
   Eye,
   EyeOff,
+  Laptop,
   LockKeyhole,
   RefreshCw,
   ShieldCheck,
+  Smartphone,
   Wifi,
   WifiOff,
 } from "lucide-react";
@@ -43,7 +45,7 @@ export const brand = "Klipby";
 export function Logo() {
   return (
     <div className="logo">
-      <img width="36" height="36" src="/icon-192.png" alt="" />
+      <span className="brand-mark" aria-hidden="true" />
       {brand}
     </div>
   );
@@ -341,40 +343,25 @@ function Welcome({
         </div>
       </header>
       <main className="intro">
-        <section className="pitch">
-          <div className="illustration" aria-hidden="true">
-            <div className="screen">
-              <div />
-              <div />
-              <div />
-            </div>
-            <div className="phone">
-              <div />
-              <div />
-            </div>
-            <img src="/icon-192.png" alt="" />
-          </div>
-          <h1>
-            Copia aquí.
-            <br />
-            <span>Pega donde quieras.</span>
-          </h1>
-          <p>
-            Comparte textos entre tu ordenador y tu teléfono con cifrado de extremo a extremo en tu red
-            local.
-          </p>
-        </section>
-        <section className="panel entry">
+        <div className="bridge" aria-hidden="true">
+          <span>
+            <Laptop />
+          </span>
+          <LockKeyhole />
+          <span>
+            <Smartphone />
+          </span>
+        </div>
+        <section className="entry">
           {waiting ? (
             <>
-              <ShieldCheck className="hero-icon" />
-              <h2>
+              <h1>
                 {waiting.state === "revoked"
                   ? "Dispositivo revocado"
                   : waiting.state === "out"
                     ? "Sesión cerrada"
                     : "Confirma tu dispositivo"}
-              </h2>
+              </h1>
               {waiting.state === "waiting" && (
                 <>
                   <p>Compara esta huella con la que aparece en Dispositivos antes de aprobar.</p>
@@ -413,16 +400,13 @@ function Welcome({
                 if (!protect) void join();
               }}
             >
-              <div className="glyph">
-                <LockKeyhole />
-              </div>
-              <h2>
+              <h1>
                 {mode === "join"
                   ? "Vincular este dispositivo"
                   : mode === "setup"
                     ? "Configurar este servidor"
                     : "Recuperar administración"}
-              </h2>
+              </h1>
               <p>
                 {mode === "join"
                   ? supportsMobileInvite(location)
@@ -430,8 +414,8 @@ function Welcome({
                     : "En el perfil administrador de este equipo, abre Dispositivos y elige Generar enlace local."
                   : mode === "setup"
                     ? location.protocol === "http:"
-                      ? "Usa el código de la terminal donde ejecutaste npm run dev. Este servidor solo funciona en este equipo."
-                      : "Usa el código que generaste en el PC con npm run setup."
+                      ? "Introduce el código de la terminal. Este servidor solo funciona en este equipo."
+                      : "Usa el código que generaste en el servidor con npm run setup."
                     : "Usa el código de npm run recover. Se cerrarán las sesiones y, con 10 activos, se revocará al propietario anterior."}
               </p>
               <label>
@@ -441,7 +425,7 @@ function Welcome({
                   maxLength={48}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Ej. iPhone de casa"
+                  placeholder="Ej. Mi teléfono"
                   autoComplete="off"
                 />
               </label>
@@ -528,12 +512,17 @@ function Welcome({
               <RefreshCw /> Reintentar
             </button>
           )}
-          <div className="entry-help">
+          <details className="entry-help">
+            <summary>Conexión e instalación</summary>
             <Diagnostics />
             <Install />
-          </div>
+          </details>
         </section>
       </main>
+      <footer className="privacy-caption">
+        <ShieldCheck />
+        Cifrado de extremo a extremo en tu red local
+      </footer>
     </div>
   );
 }

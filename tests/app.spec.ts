@@ -55,6 +55,12 @@ const test = base.extend<{ host: { origin: string; code: string; dir: string; sp
   },
 });
 const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
+async function clipAction(page: Page, action: "Editar" | "Eliminar", card = page.getByRole("article")) {
+  await card.getByRole("button", { name: "Opciones del clip" }).click();
+  const menu = page.getByRole("dialog", { name: "Opciones del clip" });
+  await expect(menu).toHaveAttribute("aria-modal", "false");
+  await menu.getByRole("button", { name: action }).click();
+}
 const editor = (p: Page) => p.getByRole("textbox", { name: "Texto del clip" });
 async function choose(p: Page, label: string, option: string) {
   const trigger = p.getByRole("combobox", { name: label, exact: true });
@@ -66,7 +72,9 @@ async function choose(p: Page, label: string, option: string) {
 }
 async function navigate(p: Page, name: string) {
   await p.getByRole("link", { name: new RegExp(name) }).click();
-  await expect(p.getByRole("heading", { level: 1, name, exact: true })).toBeFocused();
+  await expect(
+    p.getByRole("heading", { level: 1, name: name === "Clips" ? "Mis clips" : name, exact: true }),
+  ).toBeFocused();
 }
 async function owner(p: Page, host: { origin: string; code: string }) {
   await p.goto(host.origin);
@@ -137,10 +145,10 @@ test("dos instalaciones, historial, copia, cierre, cambio concurrente y revocaci
   await expect(b.getByText("mientras dormías", { exact: true })).toHaveCount(1);
   await context.setOffline(true);
   const card = (p: Page) => p.getByRole("article").filter({ hasText: "primero" });
-  await card(b).getByLabel("Editar").click();
+  await clipAction(b, "Editar", card(b));
   await expect(editor(b)).toHaveValue("primero");
   await save(b, "mi edición B");
-  await card(a).getByLabel("Editar").click();
+  await clipAction(a, "Editar", card(a));
   await expect(editor(a)).toHaveValue("primero");
   await save(a, "mi edición A");
   await expect(a.getByText("mi edición A")).toBeVisible();
@@ -225,6 +233,7 @@ test("anchos, temas, teclado, fallos de permiso y cuota", async ({ page, host })
   await expect(button(page, "Guardado en el servidor")).toBeVisible();
   await button(page, "Copiar").click();
   await expect(page.getByText(/Selecciona el texto/)).toBeVisible();
+  await expect(page.locator(":modal")).toHaveCount(0);
   await button(page, "Cerrar").click();
   await expect(page.getByText(/Selecciona el texto/)).toHaveCount(0);
   await button(page, "Ver completo").click();
@@ -400,7 +409,7 @@ test("favorito, búsqueda, edición, salida explícita y vaciado en una red aisl
   const expiry = await page.getByText(/^Vence /).textContent();
   await button(page, "Marcar favorito").click();
   await expect(button(page, "Quitar de favoritos")).toBeVisible();
-  await button(page, "Editar").click();
+  await clipAction(page, "Editar");
   await expect(editor(page)).toHaveValue("hola ágil");
   await save(page, "revisión 🟢");
   await expect(button(page, "Quitar de favoritos")).toBeVisible();
@@ -425,6 +434,40 @@ test("favorito, búsqueda, edición, salida explícita y vaciado en una red aisl
   expect(remote).toHaveLength(0);
 });
 
+test("menú inferior móvil, ayuda local y cabecera en escritorio", async ({ page, host }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await owner(page, host);
+  const nav = page.getByRole("navigation", { name: "Principal" });
+  const links = nav.getByRole("link");
+  for (const width of [320, 390, 768, 820]) {
+    await page.setViewportSize({ width, height: 640 });
+    await expect(links).toHaveText(["Clips", "Dispositivos", "Ajustes"]);
+    await expect(nav).toHaveCSS("position", "fixed");
+    await expect(nav.locator("a:visible svg:visible")).toHaveCount(3);
+    await navigate(page, "Ajustes");
+    await expect(nav.locator('[aria-current="page"]')).toHaveText("Ajustes");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const bounds = await nav.evaluate((el) => ({
+      bottom: el.getBoundingClientRect().bottom,
+      clear:
+        (document.querySelector(".privacy-caption")?.getBoundingClientRect().bottom ?? Infinity) <=
+        el.getBoundingClientRect().top + 1,
+    }));
+    expect(bounds.bottom).toBeCloseTo(640, 0);
+    expect(bounds.clear).toBe(true);
+    await navigate(page, "Ayuda");
+    await expect(page.getByRole("heading", { name: "Vincular otro dispositivo" })).toBeVisible();
+    await expect(page.getByText("Generar enlace local", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Vincular un iPhone|cámara del iPhone/)).toHaveCount(0);
+    await navigate(page, "Clips");
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(links).toHaveText(["Clips", "Dispositivos", "Ajustes", "Ayuda"]);
+  await expect(nav).toHaveCSS("position", "static");
+  await expect(page.locator(".mobile-help")).toBeHidden();
+  expect(await nav.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(90);
+});
+
 test("tema persistente, foco suave y navegación con teclado", async ({ page, host, browserName }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -434,7 +477,8 @@ test("tema persistente, foco suave y navegación con teclado", async ({ page, ho
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await navigate(page, "Ajustes");
   await expect(page.locator("h1")).toHaveCSS("outline-style", "none");
-  await expect(page.locator("aside .logo")).toBeHidden();
+  await expect(page.locator("aside")).toHaveCount(0);
+  await expect(page.locator(".topbar nav")).toBeVisible();
   const compact = page.getByRole("switch", { name: "Historial compacto" });
   await compact.check();
   expect(await compact.evaluate((el) => el.clientWidth)).toBeGreaterThanOrEqual(40);
@@ -452,9 +496,11 @@ test("tema persistente, foco suave y navegación con teclado", async ({ page, ho
   await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
   await expect(page.getByRole("combobox", { name: "Duración" })).toBeFocused();
   await navigate(page, "Ayuda");
+  await expect(page.locator(".help summary").first()).toBeVisible();
   await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
-  await expect(button(page, "Sincronizar ahora")).toBeFocused();
-  await expect(button(page, "Sincronizar ahora")).toHaveCSS("outline-width", "2px");
+  const firstQuestion = page.locator(".help summary").first();
+  await expect(firstQuestion).toBeFocused();
+  await expect(firstQuestion).toHaveCSS("outline-width", "2px");
   await navigate(page, "Clips");
   await page.keyboard.press("/");
   await expect(page.getByRole("searchbox")).toBeFocused();
@@ -484,6 +530,7 @@ test("combina filtros, copia en orden y protege favoritos al borrar", async ({ p
   await expect(articles.first()).toContainText("https://example.org/azul");
   await button(page, "Restablecer").click();
   await choose(page, "Ordenar clips", "Más antiguos");
+  await button(page, "Listo").click();
   await expect(articles.first()).toContainText("Canción de otoño");
   await button(page, "Seleccionar").click();
   await page.getByLabel("Seleccionar visibles").check();
@@ -517,8 +564,9 @@ test("combina filtros, copia en orden y protege favoritos al borrar", async ({ p
   await button(page, "Eliminar 1 clip").click();
   await expect(articles).toHaveCount(1);
   await expect(articles.first()).toContainText("Canción de otoño");
-  await button(page, "Eliminar").click();
+  await clipAction(page, "Eliminar");
   await expect(page.getByRole("dialog", { name: "Eliminar clip" })).toBeVisible();
+  await expect(page.locator(":modal")).toHaveCount(0);
   await button(page, "Eliminar 1 clip").click();
   await expect(page.getByText("Aún no hay clips")).toBeVisible();
 });
@@ -584,20 +632,24 @@ test("selector propio, teclas, cierre y confirmación de borrador", async ({ pag
   await page.keyboard.press("Enter");
   await expect(trigger).toHaveText("5 minutos");
   await save(page, "Una nota");
-  await expect(button(page, "Editar")).toBeVisible();
+  await expect(button(page, "Opciones del clip")).toBeVisible();
   await editor(page).fill("Sin publicar");
-  await button(page, "Editar").click();
+  await clipAction(page, "Editar");
   const prompt = page.getByRole("dialog", { name: "Sustituir borrador" });
   await expect(prompt).toBeVisible();
+  await expect(page.locator(":modal")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(editor(page)).toHaveValue("Sin publicar");
-  await button(page, "Editar").click();
+  await clipAction(page, "Editar");
   await prompt.getByRole("button", { name: "Sustituir borrador" }).click();
   await expect(editor(page)).toHaveValue("Una nota");
   await expect(trigger).toHaveText("Mantener vencimiento");
+  await button(page, "Cerrar edición").click();
+  await expect(editor(page)).toHaveValue("");
   await button(page, "Filtros").click();
   await choose(page, "Filtrar por dispositivo", "Equipo A");
   await choose(page, "Ordenar clips", "Vencen primero");
+  await button(page, "Listo").click();
   await expect(page.getByRole("article")).toHaveCount(1);
 });
 
@@ -676,7 +728,7 @@ async function setUpVault(p: Page, confirm = "Verificar y activar") {
 async function openVault(p: Page, phrase = pass) {
   await p.getByLabel("Frase de la bóveda", { exact: true }).fill(phrase);
   await button(p, "Desbloquear").click();
-  await expect(button(p, "Bloquear bóveda")).toBeVisible({ timeout: 12000 });
+  await expect(button(p, "Seguridad del dispositivo")).toBeVisible({ timeout: 12000 });
 }
 async function checkStorage(p: Page, code: string) {
   const result = await p.evaluate(
@@ -733,6 +785,8 @@ test("bóveda migra, protege el borrador, bloquea sin red y recupera con otra fr
   await openVault(page);
   await expect(editor(page)).toHaveValue("borrador reservado");
   await expect(page.getByText("CENTINELA bóveda")).toBeVisible();
+  await button(page, "Seguridad del dispositivo").click();
+  await expect(page.locator(":modal")).toHaveCount(0);
   await button(page, "Bloquear bóveda").click();
   await expect(page.getByText("CENTINELA bóveda")).toHaveCount(0);
   await page.context().setOffline(false);
@@ -825,11 +879,7 @@ test("migrar conserva el historial de otro equipo y la edición del autor anteri
     await expect(page.getByText("Bóveda bloqueada")).toBeVisible({ timeout: 10000 });
     await openVault(page);
     await expect(page.getByText("enviado por B")).toBeVisible();
-    await page
-      .getByRole("article")
-      .filter({ hasText: "primera versión" })
-      .getByRole("button", { name: "Editar" })
-      .click();
+    await clipAction(page, "Editar", page.getByRole("article").filter({ hasText: "primera versión" }));
     await expect(editor(page)).toHaveValue("primera versión");
     await save(page, "segunda versión");
     await expect(b.getByText("segunda versión")).toBeVisible({ timeout: 10000 });
@@ -864,6 +914,8 @@ test("una segunda pestaña impide rotar y el bloqueo manual alcanza ambas", asyn
   await other.goto(host.origin);
   await openVault(other);
   await expect(editor(other)).toBeEnabled();
+  await button(page, "Seguridad del dispositivo").click();
+  await expect(page.locator(":modal")).toHaveCount(0);
   await button(page, "Bloquear bóveda").click();
   for (const p of [page, other]) {
     await expect(p.getByText("Bóveda bloqueada")).toBeVisible();
@@ -896,4 +948,57 @@ test("si falla la copia cifrada durante la preparación sobreviven la identidad 
   await expect(editor(page)).toHaveValue("borrador seguro");
   await expect(page.getByText("original sin tocar")).toBeVisible();
   await expect(page.getByText("Conectado", { exact: true })).toBeVisible();
+});
+
+test("Niebla · edición adaptable, selector, borrador y navegación sin modales", async ({
+  page,
+  host,
+}) => {
+  await page.setViewportSize({ width: 320, height: 650 });
+  await owner(page, host);
+  await button(page, "Seguridad del dispositivo").click();
+  await expect(page.locator(".security:popover-open")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(":modal")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Seguridad del dispositivo")).toBeFocused();
+  await save(page, "Nota de ejemplo");
+  await clipAction(page, "Editar");
+  const modal = page.locator("dialog:modal");
+  await expect(modal).toHaveAccessibleName("Editar clip");
+  await expect(editor(page)).toBeFocused();
+  await expect
+    .poll(() => modal.evaluate((el) => Math.abs(el.getBoundingClientRect().bottom - innerHeight)))
+    .toBeLessThan(1);
+  await choose(page, "Duración", "7 días");
+  await editor(page).fill("Edición sin publicar");
+  await page.setViewportSize({ width: 320, height: 310 });
+  await expect(button(page, "Guardar")).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await navigate(page, "Ajustes");
+  await expect(page.locator(":modal")).toHaveCount(0);
+  await navigate(page, "Clips");
+  await button(page, "Continuar edición").click();
+  await expect(editor(page)).toHaveValue("Edición sin publicar");
+  await expect
+    .poll(() =>
+      modal.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return (
+          Math.abs((r.left + r.right) / 2 - innerWidth / 2) +
+          Math.abs((r.top + r.bottom) / 2 - innerHeight / 2)
+        );
+      }),
+    )
+    .toBeLessThan(2);
+  await expect(modal.getByRole("combobox")).toHaveText("7 días");
+  await modal.getByRole("combobox").click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(modal).toBeVisible();
+  await button(page, "Guardar").click();
+  await expect(modal).toHaveCount(0);
+  await expect(page.getByRole("article")).toContainText("Edición sin publicar");
 });

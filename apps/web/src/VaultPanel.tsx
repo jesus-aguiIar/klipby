@@ -182,7 +182,7 @@ export function Locked({ db, item, pending, onOpen }: LockProps) {
     <main className="vault-screen">
       <section className="panel section">
         <div className="vault-brand">
-          <img src="/icon-192.png" width="32" height="32" alt="" />
+          <span className="brand-mark" aria-hidden="true" />
           Klipby
         </div>
         <div className="vault-title">

@@ -30,7 +30,7 @@ export function useAppearance() {
     document.documentElement.dataset.theme = theme;
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", night ? "#131419" : "#f7f8fb");
+      ?.setAttribute("content", night ? "#121617" : "#fcfdfd");
   }, [theme, night]);
   const choose = (value: string) => {
     setTheme(value);

@@ -1,6 +1,6 @@
 # Klipby
 
-Guarda texto en el PC, abre la misma dirección HTTPS en el iPhone y pulsa **Copiar**. Un servidor comparte un espacio con hasta diez instalaciones. La web cifra cada revisión en el navegador y el servidor conserva sobres individuales en SQLite. Funciona en una red privada sin Internet después de instalar las dependencias.
+Guarda texto en un dispositivo, abre Klipby en otro vinculado y pulsa **Copiar**. Puedes usar un ordenador, una tableta o un teléfono con Android o iOS. Un servidor comparte un espacio con hasta diez instalaciones. La web cifra cada revisión en el navegador y el servidor conserva sobres individuales en SQLite. Funciona en una red privada sin Internet después de instalar las dependencias.
 
 **Privacidad.** Usa un perfil exclusivo sin extensiones con acceso a Klipby. Activa la bóveda en cada dispositivo para proteger las claves locales frente a una copia del perfil. Mientras esté abierta, el texto sigue expuesto a software con permisos. [Qué protege el cifrado y cómo actuar ante un robo](docs/seguridad.md#qué-ocurre-si-alguien-se-lleva-los-datos).
 
@@ -8,7 +8,7 @@ Guarda texto en el PC, abre la misma dirección HTTPS en el iPhone y pulsa **Cop
 
 Actualiza servidor y clientes conservando la dirección y los datos del sitio. Cierra las pestañas adicionales, comprueba la sincronización y abre **Ajustes → Bóveda cifrada → Activar bóveda**. Guarda la frase y la clave de recuperación fuera de ese navegador. Verifica que puedes desbloquear la copia y abrir tus clips. En instalaciones nuevas puedes elegir **Proteger con bóveda** antes de vincular. La [guía de migración y recuperación](docs/seguridad.md#bóveda-local-v2) explica el proceso, los cortes de conexión y los límites.
 
-El candado bloquea las pestañas del perfil. El bloqueo automático se puede ajustar de 1 a 30 minutos. Para un texto de corta duración, elige **Sensible · 5 min** en el editor. Las copias que ya estén en el portapapeles del sistema siguen fuera del control de la app.
+Abre el candado y elige **Bloquear bóveda** para bloquear las pestañas del perfil. El bloqueo automático se puede ajustar de 1 a 30 minutos. Para un texto de corta duración, elige **Sensible · 5 min** en el editor. Las copias que ya estén en el portapapeles del sistema siguen fuera del control de la app.
 
 ## Cliente para macOS
 

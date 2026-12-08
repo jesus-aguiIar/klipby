@@ -46,10 +46,20 @@ export function Install() {
   if (ios)
     return (
       <details>
-        <summary>Instalar en el iPhone</summary>
+        <summary>Añadir a la pantalla de inicio</summary>
         <p>
           En Safari toca Compartir, elige Añadir a pantalla de inicio y confirma. Abre el icono y vincula
           ahí si te lo solicita.
+        </p>
+      </details>
+    );
+  if (!install && /Android/i.test(navigator.userAgent))
+    return (
+      <details>
+        <summary>Añadir a la pantalla de inicio</summary>
+        <p>
+          Abre el menú del navegador y busca Instalar aplicación o Añadir a pantalla de inicio. Si la
+          opción está disponible, confirma y abre Klipby desde el nuevo icono.
         </p>
       </details>
     );
@@ -129,8 +139,8 @@ export function Diagnostics() {
       </dl>
       <p>{space}</p>
       <p>
-        Si el servidor no responde, comprueba el PC, la dirección, la confianza del certificado y el
-        permiso de red local. Usa la misma Wi-Fi privada.
+        Si el servidor no responde, comprueba la dirección, el certificado y el permiso de red local. Usa
+        la misma Wi-Fi privada.
       </p>
     </details>
   );

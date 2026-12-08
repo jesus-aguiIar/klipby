@@ -121,6 +121,12 @@ export function Select<T extends string | number>({
           onClick: () => refs.domReference.current?.focus({ preventScroll: true }),
           onKeyDown(e) {
             if (!open) return;
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              setOpen(false);
+              return;
+            }
             if (e.key === "Tab") {
               setOpen(false);
               return;
@@ -165,7 +171,7 @@ export function Select<T extends string | number>({
               </button>
             ))}
           </div>,
-          document.body,
+          refs.domReference.current?.closest("dialog,[popover]") ?? document.body,
         )}
     </>
   );

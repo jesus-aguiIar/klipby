@@ -1,6 +1,6 @@
 import {
-  ClipboardList,
   HelpCircle,
+  Layers,
   LockKeyhole,
   MonitorSmartphone,
   RefreshCw,
@@ -11,19 +11,20 @@ import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react
 import { message } from "./api";
 import { type Appearance, preference, ThemeButton } from "./appearance";
 import { Clips } from "./Clips";
-import { Devices } from "./Devices";
 import type { Installation, Local } from "./local";
 import { Logo } from "./main";
 import { durations } from "./model";
+import { Popover } from "./Popover";
 import { useProtection } from "./privacy";
 
 import { Sync } from "./sync";
 import { Locked } from "./VaultPanel";
 
+const Devices = lazy(async () => ({ default: (await import("./Devices")).Devices }));
 const Settings = lazy(async () => ({ default: (await import("./Settings")).Settings }));
 const Help = lazy(async () => ({ default: (await import("./Settings")).Help }));
 const pages = [
-  { key: "clips", title: "Clips", icon: ClipboardList },
+  { key: "clips", title: "Clips", icon: Layers },
   { key: "devices", title: "Dispositivos", icon: MonitorSmartphone },
   { key: "settings", title: "Ajustes", icon: Settings2 },
   { key: "help", title: "Ayuda", icon: HelpCircle },
@@ -45,6 +46,7 @@ export function Dashboard({
   const privacy = useProtection(sync, onLock);
   const view = useSyncExternalStore(sync.subscribe, sync.view);
   const [page, setPage] = useState(route);
+  const [security, setSecurity] = useState<HTMLButtonElement | null>(null);
   const [error, setError] = useState("");
   const [compact, setCompact] = useState(() => preference("compact") === "true");
   const [shortcutsEnabled, setShortcuts] = useState(() => preference("shortcuts") !== "false");
@@ -60,7 +62,7 @@ export function Dashboard({
     const navigate = () => {
       setPage(route());
       window.scrollTo(0, 0);
-      requestAnimationFrame(() => document.querySelector("h1")?.focus());
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(".page-title h1")?.focus());
     };
     const timer = setInterval(update, 1000);
     window.addEventListener("hashchange", navigate);
@@ -117,59 +119,40 @@ export function Dashboard({
         data-compact={compact}
         data-mono={mono}
       >
-        <aside>
-          <Logo />
-          <nav aria-label="Principal">
-            {pages.map((p) => (
-              <a
-                key={p.key}
-                onClick={(event) => {
-                  if (
-                    page.key === p.key &&
-                    !event.ctrlKey &&
-                    !event.metaKey &&
-                    !event.shiftKey &&
-                    !event.altKey
-                  ) {
-                    event.preventDefault();
-                    window.scrollTo(0, 0);
-                    document.querySelector("h1")?.focus();
-                  }
-                }}
-                aria-current={page.key === p.key ? "page" : undefined}
-                href={`#${p.key}`}
-              >
-                <p.icon />
-                {p.title}
-                {p.key === "devices" && view.info?.requests.some((r) => r.until > now) && (
-                  <span role="img" aria-label="Solicitud pendiente">
-                    •
-                  </span>
-                )}
-              </a>
-            ))}
-          </nav>
-          <div className="rail-end">
-            <small className="private">
-              <ShieldCheck />
-              Cifrado de extremo a extremo
-            </small>
-            <div className="account">
-              <MonitorSmartphone />
-              <div>
-                {me?.name ?? "Klipby"}
-                <small>Este dispositivo</small>
-              </div>
-            </div>
-          </div>
-        </aside>
-        <main className="content" data-page={page.key}>
-          <header className="row">
-            <div className="page-title">
-              <img className="mobile-logo" src="/icon-192.png" alt="" width="29" height="29" />
-              <h1 tabIndex={-1}>{page.title}</h1>
-            </div>
-            <div className="cluster">
+        <header className="site-header">
+          <div className="topbar">
+            <Logo />
+            <nav aria-label="Principal">
+              {pages.map((p) => (
+                <a
+                  key={p.key}
+                  onClick={(event) => {
+                    if (
+                      page.key === p.key &&
+                      !event.ctrlKey &&
+                      !event.metaKey &&
+                      !event.shiftKey &&
+                      !event.altKey
+                    ) {
+                      event.preventDefault();
+                      window.scrollTo(0, 0);
+                      document.querySelector<HTMLElement>(".page-title h1")?.focus();
+                    }
+                  }}
+                  aria-current={page.key === p.key ? "page" : undefined}
+                  href={`#${p.key}`}
+                >
+                  <p.icon />
+                  {p.title}
+                  {p.key === "devices" && view.info?.requests.some((r) => r.until > now) && (
+                    <span role="img" aria-label="Solicitud pendiente">
+                      •
+                    </span>
+                  )}
+                </a>
+              ))}
+            </nav>
+            <div className="tools">
               <button
                 className="connection"
                 data-online={online}
@@ -190,14 +173,75 @@ export function Dashboard({
                 </span>
                 <RefreshCw />
               </button>
-              {user.vault && (
-                <button title="Bloquear bóveda" aria-label="Bloquear bóveda" onClick={privacy.lock}>
-                  <LockKeyhole />
-                </button>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-label="Seguridad del dispositivo"
+                title="Seguridad del dispositivo"
+                aria-expanded={!!security}
+                onClick={(e) => setSecurity(security ? null : e.currentTarget)}
+              >
+                <LockKeyhole />
+              </button>
+              {security && !privacy.guard && !view.migration && (
+                <Popover
+                  anchor={security}
+                  close={() => setSecurity(null)}
+                  title="Seguridad del dispositivo"
+                  className="security"
+                >
+                  <h2>
+                    <ShieldCheck /> Cifrado de extremo a extremo
+                  </h2>
+                  <p>
+                    {user.vault
+                      ? "La bóveda está abierta en este dispositivo."
+                      : "La bóveda está desactivada. Este perfil puede abrir tus clips sin pedirte una frase."}
+                  </p>
+                  {user.vault && (
+                    <button
+                      className="primary"
+                      onClick={() => {
+                        setSecurity(null);
+                        privacy.lock();
+                      }}
+                    >
+                      <LockKeyhole />
+                      Bloquear bóveda
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      setSecurity(null);
+                      location.hash = "settings";
+                      window.scrollTo(0, 0);
+                    }}
+                  >
+                    Ajustes de seguridad
+                  </button>
+                </Popover>
               )}
               <ThemeButton appearance={appearance} />
             </div>
-          </header>
+          </div>
+        </header>
+        <main className="content" data-page={page.key}>
+          <div className="row page-title">
+            <h1 tabIndex={-1}>{page.key === "clips" ? "Mis clips" : page.title}</h1>
+            <div className="page-tools">
+              <small className="account" title={me?.name}>
+                <MonitorSmartphone />
+                <span>{me?.name ?? "Este dispositivo"}</span>
+              </small>
+              {page.key !== "help" && (
+                <a className="mobile-help" href="#help" aria-label="Ayuda" title="Ayuda">
+                  <HelpCircle />
+                </a>
+              )}
+            </div>
+          </div>
           {privacy.warning && (
             <p className="notice" role="alert">
               Conservamos la edición en esta pestaña porque no se pudo confirmar el guardado. Revisa el
@@ -218,7 +262,9 @@ export function Dashboard({
             </p>
           )}
           {Math.abs(view.offset) > 60000 && (
-            <p className="notice">El reloj difiere del PC. Se usa la hora estimada del servidor.</p>
+            <p className="notice">
+              El reloj de este dispositivo difiere del servidor. Se usa la hora estimada del servidor.
+            </p>
           )}
           {view.notice && (
             <p role="status" className="notice">
@@ -227,16 +273,24 @@ export function Dashboard({
             </p>
           )}
           <div hidden={page.key !== "clips"}>
-            <Clips {...{ sync, view, duration, mono, now, run, shortcutsEnabled }} />
+            <Clips
+              active={page.key === "clips" && !privacy.guard && !view.migration}
+              {...{ sync, view, duration, mono, now, run, shortcutsEnabled }}
+            />
           </div>
-          {page.key === "devices" &&
-            (view.info ? (
-              <Devices keys={user.keys} api={sync.api} info={view.info} {...{ now, online, run, db }} />
-            ) : (
-              <p>Esperando el directorio del servidor…</p>
-            ))}
-
           <Suspense fallback={<p role="status">Abriendo sección…</p>}>
+            {page.key === "devices" &&
+              (view.info ? (
+                <Devices
+                  keys={user.keys}
+                  api={sync.api}
+                  info={view.info}
+                  {...{ now, online, run, db }}
+                />
+              ) : (
+                <p>Esperando el directorio del servidor…</p>
+              ))}
+
             {page.key === "help" && <Help />}
             {page.key === "settings" && (
               <Settings
@@ -260,6 +314,10 @@ export function Dashboard({
             )}
           </Suspense>
         </main>
+        <footer className="privacy-caption">
+          <ShieldCheck />
+          Cifrado de extremo a extremo
+        </footer>
       </div>
     </>
   );

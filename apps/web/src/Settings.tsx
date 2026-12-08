@@ -5,10 +5,10 @@ import {
   HardDrive,
   Keyboard,
   LogOut,
+  MonitorSmartphone,
   Palette,
   ShieldCheck,
   SlidersHorizontal,
-  Smartphone,
   Wifi,
 } from "lucide-react";
 import type { Appearance } from "./appearance";
@@ -199,7 +199,7 @@ export function Settings({
 const questions = [
   [
     "¿Cómo protejo esta copia?",
-    "En Ajustes, activa Bóveda cifrada en cada dispositivo. Anota la clave de recuperación fuera del navegador. El candado bloquea las pestañas abiertas. Cerrar sesión requiere conectarse para volver a entrar.",
+    "En Ajustes, activa Bóveda cifrada en cada dispositivo. Anota la clave de recuperación fuera del navegador. Abre el candado y pulsa Bloquear bóveda para bloquear todas las pestañas. Cerrar sesión requiere conectarse para volver a entrar.",
   ],
   [
     "¿Qué hace un clip sensible?",
@@ -218,7 +218,7 @@ const questions = [
     "En el historial, pulsa Seleccionar y marca los clips que quieras eliminar. Para vaciar el historial completo, pulsa Seleccionar sin filtros ni clips marcados. Los favoritos se conservan por defecto.",
   ],
   [
-    "¿Qué pasa si el PC está apagado?",
+    "¿Qué pasa si el servidor está apagado?",
     "Los cambios se guardan cifrados aquí. Abre Klipby cuando el servidor vuelva a estar disponible para enviarlos. La duración cuenta desde que guardas el texto.",
   ],
   [
@@ -235,14 +235,15 @@ const questions = [
   ],
   [
     "¿Qué hago si roban mi perfil del navegador?",
-    "Desde un equipo de confianza, revoca el dispositivo en Dispositivos. Si era el propietario, recupera la administración desde el PC y revoca el perfil anterior. Cambia los secretos que hayas copiado. La revocación no borra copias previas.",
+    "Desde un equipo de confianza, revoca el dispositivo en Dispositivos. Si era el propietario, recupera la administración desde el servidor y revoca el perfil anterior. Cambia los secretos que hayas copiado. La revocación no borra copias previas.",
   ],
   [
     "¿Qué hago si pierdo el acceso?",
-    "Conserva al menos un dispositivo con todos los textos. En el PC, npm run recover permite recuperar la administración. Si olvidaste la frase, usa la clave de recuperación con la copia local intacta. Sin claves ni una copia vinculada que pueda abrir tus clips, no se pueden recuperar.",
+    "Conserva al menos un dispositivo con todos los textos. En el servidor, npm run recover permite recuperar la administración. Si olvidaste la frase, usa la clave de recuperación con la copia local intacta. Sin claves ni una copia vinculada que pueda abrir tus clips, no se pueden recuperar.",
   ],
 ];
 export function Help() {
+  const localOnly = !supportsMobileInvite(location);
   return (
     <div className="stack help">
       <section className="panel section">
@@ -282,27 +283,48 @@ export function Help() {
       </section>
       <section className="panel section">
         <h2>
-          <Smartphone />
-          Vincular un iPhone
+          <MonitorSmartphone />
+          Vincular otro dispositivo
         </h2>
-        {!supportsMobileInvite(location) && (
-          <p className="notice">
-            Este servidor solo funciona en este equipo. Configura HTTPS en tu red local para conectar un
-            teléfono.
-          </p>
+        {localOnly ? (
+          <>
+            <p>Esta dirección solo funciona en este equipo. Puedes vincular otro navegador o perfil.</p>
+            <ol>
+              <li>
+                En el perfil administrador, abre <strong>Dispositivos</strong> y pulsa{" "}
+                <strong>Generar enlace local</strong>.
+              </li>
+              <li>Abre el enlace en el otro perfil y solicita la vinculación.</li>
+              <li>Compara las huellas en ambos perfiles y aprueba la solicitud si coinciden.</li>
+            </ol>
+            <small>
+              Para usar otro equipo, una tableta o un móvil Android o iOS, configura HTTPS en tu red
+              local y abre la dirección de red de Klipby.
+            </small>
+          </>
+        ) : (
+          <>
+            <ol>
+              <li>
+                Conecta ambos dispositivos a la misma red. Comprueba que el navegador reconoce el
+                certificado HTTPS de Klipby.
+              </li>
+              <li>
+                En el dispositivo administrador, abre <strong>Dispositivos</strong> y pulsa{" "}
+                <strong>Vincular dispositivo</strong>.
+              </li>
+              <li>
+                Escanea el QR con la cámara o abre el enlace de invitación en el otro dispositivo.
+                Solicita la vinculación.
+              </li>
+              <li>Compara las huellas en ambos dispositivos y aprueba la solicitud si coinciden.</li>
+            </ol>
+            <small>
+              Si el QR abre otro navegador, pega el enlace completo en el campo de invitación de la app o
+              del perfil que quieras vincular.
+            </small>
+          </>
         )}
-        <ol>
-          <li>Conecta ambos equipos a la misma red e instala y verifica el certificado en el iPhone.</li>
-          <li>En el PC, abre Dispositivos y pulsa Vincular dispositivo.</li>
-          <li>
-            Escanea el QR con la cámara del iPhone, abre el enlace y solicita la vinculación. Aprueba
-            solo si las huellas coinciden.
-          </li>
-        </ol>
-        <small>
-          Si usas Klipby desde el icono de inicio y el QR abre Safari, pega el enlace completo en el
-          campo de invitación de la app.
-        </small>
       </section>
       <section className="panel section help-connection">
         <h2>

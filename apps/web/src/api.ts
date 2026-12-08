@@ -111,6 +111,6 @@ export function message(e: unknown) {
     return errors[e.message] ?? "El servidor rechazó la solicitud. Comprueba la versión y los permisos.";
   if (e instanceof DOMException && e.name === "QuotaExceededError") return errors.quota;
   if (e instanceof TypeError || (e instanceof DOMException && e.name === "TimeoutError"))
-    return "Sin conexión al servidor. Comprueba la red, el certificado y el PC.";
+    return "Sin conexión al servidor. Comprueba la red, el certificado y que el servidor esté encendido.";
   return "La operación falló. Revisa el almacenamiento y la versión de la aplicación.";
 }
