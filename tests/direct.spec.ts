@@ -42,6 +42,37 @@ async function login(p: Page, url: string, sub: string) {
   await p.evaluate((value) => sessionStorage.setItem("test-google-id", value), sub);
   await btn(p, "Continuar con Google").click();
 }
+test("el primer acceso permite reintentar si Google tarda, se cierra o se bloquea", async ({ page }) => {
+  const { server, url } = await serveEmulator();
+  const enter = btn(page, "Continuar con Google");
+  const pending = async () => {
+    await page.evaluate(() => sessionStorage.setItem("test-google-popup", "pending"));
+    await enter.click();
+    await expect(btn(page, "Abriendo Google…")).toBeDisabled();
+  };
+  try {
+    await page.goto(url);
+    await expect(enter).toBeVisible();
+    await page.clock.install();
+    await page.evaluate(() => sessionStorage.setItem("test-google-id", crypto.randomUUID()));
+    await pending();
+    await page.evaluate(() => window.dispatchEvent(new Event("test-google-closed")));
+    await expect(page.getByRole("alert")).toContainText("Se cerró la ventana");
+    await pending();
+    await page.clock.fastForward(10001);
+    await expect(page.getByRole("alert")).toContainText("Si Google está abierto");
+    await page.evaluate(() => sessionStorage.setItem("test-google-popup", "blocked"));
+    await enter.click();
+    await expect(page.getByRole("alert")).toContainText("bloqueó la ventana");
+    await page.evaluate(() => window.dispatchEvent(new Event("test-google-closed")));
+    await expect(page.getByRole("alert")).toContainText("bloqueó la ventana");
+    await enter.click();
+    await expect(field(page)).toBeVisible();
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
 test("Google sincroniza en ambos sentidos sin recargar y separa cuentas", async ({ page, browser }) => {
   const { server, url } = await serveEmulator(),
     sub = crypto.randomUUID();

@@ -2,18 +2,22 @@ import { openBox } from "@klipby/crypto";
 import * as p from "@klipby/protocol";
 import {
   collection,
+  connectFirestoreEmulator,
   doc,
   getDocFromServer,
   getDocsFromServer,
+  initializeFirestore,
+  memoryLocalCache,
   onSnapshot,
   runTransaction,
   serverTimestamp,
   setDoc,
+  setLogLevel,
   type Unsubscribe,
 } from "firebase/firestore";
 import { z } from "zod";
 import { ApiError } from "./api";
-import { project } from "./cloudConfig";
+import { emulator, project } from "./cloudConfig";
 import {
   type Binding,
   binding,
@@ -27,10 +31,14 @@ import {
 } from "./cloudCrypto";
 import { CloudSync } from "./cloudSync";
 import type { DirectView } from "./direct";
-import { auth, store } from "./firebase";
+import { auth, databaseName } from "./firebase";
 import type { Installation, Local } from "./local";
 import { entry } from "./replica";
 import { strong } from "./vault";
+
+setLogLevel("silent");
+const store = initializeFirestore(auth.app, { localCache: memoryLocalCache() });
+if (emulator) connectFirestoreEmulator(store, "127.0.0.1", 18080);
 
 const root = (owner: string) => doc(store, "users", owner);
 const label = z.strictObject({ name: p.name });
@@ -40,7 +48,6 @@ const scope = (kind: string, owner: string, id: string) => [
   owner,
   id,
 ];
-export const databaseName = (owner: string) => ["klipby", project, uid.parse(owner)].join("-");
 function accountId(db: Local) {
   const owner = uid.parse(auth.currentUser?.uid);
   if (

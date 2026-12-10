@@ -1,47 +1,69 @@
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ThemeButton, useAppearance } from "./appearance";
-import { databaseName } from "./cloud";
-import { auth } from "./firebase";
+import { auth, databaseName } from "./firebase";
 import { googleLogin } from "./google";
 import { App, Logo } from "./main";
 import { Update } from "./pwa";
 
 export function GoogleGate() {
   const [user, setUser] = useState<User | null>();
+  const [slowStart, setSlowStart] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(
-    () =>
-      onAuthStateChanged(
-        auth,
-        (u) => {
-          setUser(u?.providerData.some((provider) => provider.providerId === "google.com") ? u : null);
-        },
-        () => {
-          setError("No se pudo comprobar tu sesión.");
-          setUser(null);
-        },
-      ),
-    [],
-  );
+  const attempt = useRef(0);
+  const popupTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const startupTimer = window.setTimeout(() => setSlowStart(true), 8000);
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      (u) => {
+        clearTimeout(startupTimer);
+        if (u?.providerData.some((provider) => provider.providerId === "google.com")) {
+          attempt.current++;
+          clearTimeout(popupTimer.current);
+          setBusy(false);
+          setError("");
+          setUser(u);
+        } else setUser(null);
+      },
+      () => {
+        clearTimeout(startupTimer);
+        setError("No se pudo comprobar tu sesión.");
+        setUser(null);
+      },
+    );
+    return () => {
+      unsubscribe();
+      attempt.current++;
+      clearTimeout(startupTimer);
+      clearTimeout(popupTimer.current);
+    };
+  }, []);
   async function login() {
+    const id = ++attempt.current;
+    clearTimeout(popupTimer.current);
+    if (!navigator.onLine) {
+      setError("Conéctate a internet para entrar con Google.");
+      setBusy(false);
+      return;
+    }
     setBusy(true);
     setError("");
+    popupTimer.current = window.setTimeout(() => {
+      if (id !== attempt.current) return;
+      setError("Si Google está abierto, continúa allí. Si no se abrió, vuelve a intentarlo.");
+      setBusy(false);
+    }, 10000);
     try {
       await googleLogin();
     } catch (e) {
-      const code = (e as { code?: string }).code;
-      if (code !== "auth/popup-closed-by-user")
-        setError(
-          code === "auth/popup-blocked"
-            ? "Permite ventanas emergentes para Klipby."
-            : code === "auth/unauthorized-domain"
-              ? "Autoriza este dominio en Firebase."
-              : "No se pudo iniciar sesión. Inténtalo de nuevo.",
-        );
+      if (id === attempt.current) setError(loginError(e));
     } finally {
-      setBusy(false);
+      if (id === attempt.current) {
+        clearTimeout(popupTimer.current);
+        setBusy(false);
+      }
     }
   }
   if (
@@ -59,7 +81,14 @@ export function GoogleGate() {
         </a>
       </main>
     );
-  if (user === undefined) return null;
+  if (user === undefined)
+    return slowStart ? (
+      <main className="boot">
+        <Logo />
+        <p role="status">Está tardando en abrirse la sesión. Comprueba tu conexión.</p>
+        <button onClick={() => location.reload()}>Volver a cargar</button>
+      </main>
+    ) : null;
   if (user) return <App key={user.uid} database={databaseName(user.uid)} />;
   return (
     <>
@@ -69,7 +98,7 @@ export function GoogleGate() {
           <section className="entry google-entry">
             <h1>Tus clips, en todos tus dispositivos</h1>
             <p>Usa la misma cuenta de Google en tu móvil y tu ordenador.</p>
-            <button className="primary" onClick={() => void login()} disabled={busy}>
+            <button className="primary" onClick={() => void login()} disabled={busy} aria-busy={busy}>
               {busy ? "Abriendo Google…" : "Continuar con Google"}
             </button>
             <small>Puedes proteger tu historial con una contraseña de Klipby desde Ajustes.</small>
@@ -80,6 +109,24 @@ export function GoogleGate() {
       <Update />
     </>
   );
+}
+function loginError(error: unknown) {
+  switch ((error as { code?: string } | null)?.code) {
+    case "auth/popup-blocked":
+      return "El navegador bloqueó la ventana de Google. Permite las ventanas emergentes para Klipby y vuelve a intentarlo.";
+    case "auth/popup-closed-by-user":
+    case "auth/cancelled-popup-request":
+      return "Se cerró la ventana de Google. Puedes volver a entrar.";
+    case "auth/network-request-failed":
+    case "auth/timeout":
+      return "Google no respondió. Comprueba tu conexión y vuelve a intentarlo.";
+    case "auth/web-storage-unsupported":
+      return "El navegador impide guardar la sesión. Revisa los permisos de almacenamiento del sitio.";
+    case "auth/unauthorized-domain":
+      return "Este dominio no está autorizado para entrar con Google.";
+    default:
+      return "No se pudo iniciar sesión. Inténtalo de nuevo.";
+  }
 }
 export async function logout() {
   await signOut(auth);
