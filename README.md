@@ -1,37 +1,52 @@
 # Klipby
 
-Abre Klipby con la misma cuenta de Google en cada equipo. Escribe o pega un texto y pulsa **Guardar**. El borrador de un clip nuevo se queda en el navegador. Al editar un clip, pulsa **Guardar** para aplicar los cambios. Cerrar el editor los descarta. Los clips guardados se sincronizan al recuperar la conexión y desbloquear la bóveda.
+Klipby is a clipboard manager for text you want to use on another device. Paste a snippet on your computer, save it, and copy it from your phone. Sign in with the same Google account on both devices to share one history.
 
-Klipby usa el primer idioma compatible del navegador. Puedes elegir español, inglés, francés, portugués o alemán en el selector de idioma de la cabecera, incluso antes de iniciar sesión. La elección se guarda en ese navegador. Si ninguno de tus idiomas está disponible, se usa inglés.
+**[Open Klipby](https://klipby.netlify.app/)**
 
-## Antes del primer despliegue con Google
+## Using Klipby
 
-1. En la versión actual exporta una copia cifrada desde **Ajustes** en cada equipo que tenga clips únicos. Comprueba que puedes abrir el archivo. Guarda la contraseña por separado.
-2. Sigue la [guía de Firebase](docs/firebase.md). Publica las [reglas](firestore.rules) antes del sitio. Las reglas nuevas bloquean las rutas de la versión de prueba anterior.
-3. Publica la web y vuelve a entrar con Google. Importa la copia en **Ajustes**. La cuenta usa su propia base local. Los datos de prueba no se trasladan ni se borran automáticamente.
+- **Save and sync.** Paste text into a new clip and choose **Save**. Only saved clips sync. An unfinished draft stays in the browser where you wrote it.
+- **Find and reuse.** Search your history, mark favorites, or open a link directly from a clip. Copying preserves plain text, including line breaks and spacing.
+- **Work offline.** After the first visit, you can reopen the cached app and work with locally available clips. Pending changes sync when you reconnect and your vault is unlocked.
+- **Use it on your phone.** Install Klipby as a progressive web app or use it in your browser. The interface follows your browser language and supports English, French, German, Portuguese, and Spanish.
 
-## Seguridad y recuperación
+## Privacy and recovery
 
-Tus clips se guardan cifrados. Sin bóveda, basta con iniciar sesión en Google para leer el historial sincronizado. En **Ajustes → Activar bóveda** puedes añadir una contraseña de Klipby. La app vuelve a cifrar el historial y protege su clave con esa contraseña. Mantén Klipby abierto hasta que termine y desbloquea la bóveda en cada equipo. [Límites del cifrado](docs/seguridad.md).
+Klipby encrypts clips in the browser before sending them to Cloud Firestore. How a new device gets the decryption key depends on whether you enable the vault.
 
-**Para recuperar tus clips en un equipo nuevo**, entra con la misma cuenta de Google. Si activaste la bóveda, escribe su contraseña original o elige **Usar clave de recuperación**. Guarda esa clave fuera de Klipby. La contraseña que cambies después en un navegador sirve para desbloquear ese navegador. Si pierdes tanto la contraseña original como la clave de recuperación, Google por sí solo no puede abrir el historial protegido en un equipo nuevo.
+| Setting       | How you open your history on a new device                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Default       | Sign in with Google. Firestore stores the key under your account’s access rules. A Firebase administrator with sufficient privileges can read it.      |
+| Vault enabled | Sign in with Google, then enter your original vault password or recovery key. Enabling the vault rotates the key and re-encrypts the existing history. |
 
-## Copias cifradas
+Keep the recovery key somewhere you can reach without opening Klipby. Changing the local unlock password later applies to that browser. Losing both the original password and the recovery key prevents recovery on a new device.
 
-El archivo contiene los clips vigentes disponibles en el dispositivo, favoritos, sensibilidad, caducidades y el borrador guardado. Se omiten los vencidos y se conservan los duplicados deliberados hasta la cantidad que contenía el archivo. Si ya hay un borrador, se mantiene el actual. La contraseña de la copia es independiente de la bóveda. Para recuperar un borrador local necesitas el navegador donde lo escribiste o una copia que lo incluya. Las copias admiten hasta 64 MiB y 10 000 entradas.
+For a portable backup, use **Settings** to export your clips and local draft into an encrypted file. The backup has its own password. Export before switching site addresses if you want to take your local draft with you, then import the file at the new address. [Security model and backup details (Spanish)](docs/seguridad.md)
 
-## Alojamiento en Netlify
+## Run locally
 
-Desde la raíz ejecuta `npm ci` y `npm run build`. Publica **apps/web/dist** con sus cabeceras y archivos de caché en el mismo dominio HTTPS. Para el despliegue desde Git, `netlify.toml` selecciona `npm run build:static` y **apps/web/static/dist**. Configura las tres variables públicas de [.env.example](.env.example) en Netlify antes de compilar y publica [las reglas de Firestore](firestore.rules) en el proyecto de Klipby. Cuando aparezca una versión nueva pulsa **Actualizar ahora**. Solo se recarga la pestaña que confirmó el cambio. Si todavía ves el aviso sin botón, guarda la edición, cierra todas las pestañas de Klipby y la app instalada y vuelve a abrirla. Conserva los datos del sitio.
+Use Node.js **22.16 or later in the 22.x LTS line**, or a supported newer LTS release, and npm. Node is only needed to develop and build Klipby.
 
-Puedes abrir directamente `/clips`, `/devices`, `/settings` o `/help`. El build incluye las reglas de Netlify en `_redirects`. La PWA también abre estas rutas sin conexión una vez que ha guardado la aplicación en caché.
+1. Clone the repository, install dependencies, and create your local configuration.
 
-Conserva un dominio HTTPS estable. Si vienes de localhost, exporta una copia cifrada antes de cambiar de dirección e impórtala en la nueva. Las bases de clips y borradores se conservan en su origen.
+   ```sh
+   git clone https://github.com/jesus-aguiIar/klipby.git
+   cd klipby
+   npm ci
+   cp .env.example .env.local
+   ```
 
-**Privacidad.** Usa un perfil exclusivo sin extensiones con acceso a Klipby. Activa la bóveda en cada dispositivo para proteger las claves locales frente a una copia del perfil. Mientras esté abierta, el texto sigue expuesto a software con permisos. [Qué protege el cifrado y cómo actuar ante un robo](docs/seguridad.md#qué-ocurre-si-alguien-se-lleva-los-datos).
+2. Register a web app in your own Firebase project. Enable **Google** in Authentication, add `127.0.0.1` to the authorized domains for local development, and create the default Firestore database in production mode. Publish the repository’s rules to that database. [Firestore rules](firestore.rules)
+3. In the root `.env.local`, set `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_API_KEY`, and `VITE_FIREBASE_APP_ID` from the Firebase **web app** configuration. These values are included in the browser build. Keep service-account credentials out of this file.
+4. Run `npm run dev` and open the [local app](http://127.0.0.1:43173) in your browser. On macOS, Google sign-in requires a browser window.
 
-## Desarrollo
+## Deploy to Netlify
 
-Usa Node.js 24.15 o posterior. Ejecuta `npm ci` y `npm run dev` desde la raíz. Abre [la vista previa](http://127.0.0.1:43173). Usa el navegador para entrar con Google, también en el Mac. El contenedor nativo de macOS no admite esta ventana de acceso.
+Import the repository into Netlify, add the same three environment variables to the build, and authorize your site's domain in Firebase Authentication. The checked-in configuration runs `npm run build:static` and publishes `apps/web/static/dist`. For a manual deploy, upload that entire directory, including `_headers` and `_redirects`. These files set the security headers and allow direct visits to pages such as `/devices` and `/settings`. [Netlify configuration](netlify.toml)
 
-Las compilaciones de desarrollo y producción requieren las tres variables públicas de Firebase. Solo las pruebas aisladas usan la compilación sin conexión y sin autenticación. Consulta la [arquitectura](docs/arquitectura.md) y la [verificación](docs/verificacion.md).
+## Development and help
+
+Run `npm run lint` and `npm run typecheck` for static checks. Run `npm test` for unit tests. The full suite also exercises Firestore access rules, cross-device sync, vault recovery, and offline navigation using Firebase emulators and Playwright. [Emulator setup (Spanish)](docs/firebase.md#pruebas-locales) · [Architecture (Spanish)](docs/arquitectura.md)
+
+For usage questions, start with the [in-app help](https://klipby.netlify.app/help). Report bugs in [GitHub Issues](https://github.com/jesus-aguiIar/klipby/issues) and include the browser and steps needed to reproduce the problem. Keep clip contents and recovery keys private.

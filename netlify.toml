@@ -3,4 +3,4 @@
   publish = "apps/web/static/dist"
 
 [build.environment]
-  NODE_VERSION = "24"
+  NODE_VERSION = "22"

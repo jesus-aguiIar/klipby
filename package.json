@@ -5,16 +5,16 @@
   "type": "module",
   "packageManager": "npm@11.20.0",
   "engines": {
-    "node": ">=24.15"
+    "node": "^22.16.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
     "build:mac": "sh apps/macos/build.sh",
-    "dev": "npm run build && node --watch apps/server/src/main.ts",
+    "dev": "npm run build && node --experimental-strip-types --watch apps/server/src/main.ts",
     "build": "npm run build --workspace @klipby/web",
     "build:emulator": "npm run build --workspace @klipby/web -- --mode emulator",
     "build:static": "npm run build --workspace @klipby/web -- --mode static",
     "prestart": "npm run build",
-    "start": "node apps/server/src/main.ts",
+    "start": "node --experimental-strip-types apps/server/src/main.ts",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --maxWorkers=4 --exclude \"**/*.spec.ts\"",
@@ -23,16 +23,21 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
-    "@firebase/rules-unit-testing": "6.0.0",
+    "@firebase/rules-unit-testing": "5.0.2",
     "@klipby/crypto": "1.0.0",
     "@klipby/protocol": "1.0.0",
     "@playwright/test": "1.65.2",
-    "@types/node": "24.19.4",
+    "@types/node": "22.20.7",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },
   "workspaces": [
     "apps/*",
     "packages/*"
-  ]
+  ],
+  "overrides": {
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "1.14.7"
+    }
+  }
 }
