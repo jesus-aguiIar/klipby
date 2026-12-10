@@ -1,7 +1,14 @@
 import { generateKeys } from "@klipby/crypto";
 import { type Clip, expired } from "@klipby/protocol";
 import { expect, it } from "vitest";
-import { filterCards, isLink, modify, newChange, searchIndex } from "../apps/web/src/model.ts";
+import {
+  clipLinks,
+  filterCards,
+  isLink,
+  modify,
+  newChange,
+  searchIndex,
+} from "../apps/web/src/model.ts";
 import { put } from "./clipFixture.ts";
 
 it("la caducidad parte del guardado, se conserva en ediciones y favoritos y se cambia explícitamente", async () => {
@@ -66,4 +73,14 @@ it("ordena por caducidad con los permanentes al final y omite los vencidos", asy
     110,
     null,
   ]);
+});
+
+it("extrae destinos web únicos y respeta puntuación, parámetros y fragmentos", () => {
+  expect(
+    clipLinks(
+      "Ver [guía](https://example.org/a_(b)?p=1#x), www.example.net. También HTTPS://EXAMPLE.ORG/a_(b)?p=1#x",
+    ),
+  ).toEqual(["https://example.org/a_(b)?p=1#x", "https://www.example.net/"]);
+  expect(clipLinks("Correo x@example.com, javascript:alert(1) y ftp://example.com")).toEqual([]);
+  expect(clipLinks("http://[::1]:43173/")).toEqual(["http://[::1]:43173/"]);
 });

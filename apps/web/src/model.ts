@@ -1,4 +1,5 @@
 import { type Clip, expired, type Metadata, metadata } from "@klipby/protocol";
+import { find } from "linkifyjs";
 import type { Change, Draft } from "./local";
 export const sensitiveDuration = -2;
 export const durations = [
@@ -62,6 +63,16 @@ export function searchIndex(text: string) {
 export function isLink(text: string) {
   return /^https?:\/\/[^\s]+$/i.test(text) && URL.canParse(text);
 }
+export function clipLinks(text: string): string[] {
+  const matches = find(text, "url", { defaultProtocol: "https" });
+  const whole = text.trim();
+  if (matches.length <= 1 && isLink(whole)) return [new URL(whole).href];
+  const urls = new Set<string>();
+  for (const { href } of matches) {
+    if (isLink(href)) urls.add(new URL(href).href);
+  }
+  return [...urls];
+}
 export type Order = "recent" | "oldest" | "expiry";
 export function filterCards(
   cards: Card[],
@@ -80,7 +91,7 @@ export function filterCards(
         (!favorites || clip.favorite) &&
         (!origin || clip.creator === origin) &&
         index.includes(q) &&
-        (!links || (!clip.sensitive && isLink(clip.text))),
+        (!links || (!clip.sensitive && clipLinks(clip.text).length > 0)),
     )
     .sort((a, b) => {
       if (order === "expiry" && a.clip.expiresAt !== b.clip.expiresAt)

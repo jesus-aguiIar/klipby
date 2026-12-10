@@ -6,7 +6,6 @@ import {
   Clock3,
   Copy,
   CornerDownLeft,
-  ExternalLink,
   Eye,
   EyeOff,
   FileText,
@@ -32,6 +31,7 @@ import {
   useState,
 } from "react";
 import { message } from "./api";
+import { ClipLinks } from "./ClipLinks";
 import { ConfirmButton } from "./Confirm";
 import { languageState, number, plural, t } from "./i18n";
 import { copyHint, modifier, pasteHint, touchInput } from "./input";
@@ -245,12 +245,7 @@ function Reader({
         </p>
       </section>
       <div className="row read-actions">
-        {link && (
-          <a className="link" href={clip.text} target="_blank" rel="noopener noreferrer">
-            <ExternalLink />
-            {t("Abrir enlace")}
-          </a>
-        )}
+        <ClipLinks text={clip.text} />
         <CopyButton text={clip.text} />
         <button className="primary" onClick={edit}>
           <PenLine /> {t("Editar")}
@@ -927,6 +922,7 @@ function ClipCard({
             <Star fill={clip.favorite ? "currentColor" : "none"} />
           </button>
 
+          {!hidden && <ClipLinks text={clip.text} />}
           <CopyButton text={clip.text} />
           <button
             className="delete-clip"

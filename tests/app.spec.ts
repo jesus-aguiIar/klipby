@@ -562,3 +562,45 @@ test("usa el idioma del navegador y permite cambiarlo sin perder el borrador, ta
     await page.close();
   }
 });
+
+test("abre enlaces desde la tarjeta y permite elegir un destino en la lectura", async ({
+  page,
+  host,
+}) => {
+  await page.setViewportSize({ width: 320, height: 670 });
+  await owner(page, host);
+  const first = `${host.origin}/uno`;
+  const second = `${host.origin}/dos`;
+  await save(page, `Una dirección: ${first}`);
+  const direct = page.getByRole("link", { name: "Abrir enlace" });
+  await expect(direct).toHaveAttribute("href", first);
+  const actions = page.locator(".clip-actions");
+  await expect(actions).toHaveCSS("column-gap", "4px");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(actions).toHaveCSS("column-gap", "8px");
+  await page.setViewportSize({ width: 320, height: 670 });
+  const open = async (link: Locator, url: string) => {
+    const popup = page.waitForEvent("popup");
+    await link.click();
+    const destination = await popup;
+    await expect(destination).toHaveURL(url);
+    await destination.close();
+  };
+  await open(direct, first);
+  await save(page, [first, second, first].join("\n"));
+  const picker = button(page, "Elegir enlace");
+  await picker.click();
+  const list = page.getByRole("dialog", { name: "Elegir enlace" });
+  await expect(list.getByRole("link")).toHaveCount(2);
+  await list.getByRole("link").first().press("Escape");
+  await expect(list).toBeHidden();
+  await expect(picker).toBeFocused();
+  await button(page.getByRole("article").filter({ has: picker }), "Abrir clip").click();
+  const reader = page.getByRole("dialog", { name: "Clip", exact: true });
+  const readerPicker = button(reader, "Elegir enlace");
+  await expect(readerPicker).toHaveText("");
+  await readerPicker.click();
+  await open(list.getByRole("link", { name: second, exact: true }), second);
+  await expect(list).toBeHidden();
+  await expect(reader).toBeVisible();
+});

@@ -343,7 +343,7 @@
 .clip-actions {
   display: flex;
   align-items: center;
-  gap: 1px;
+  gap: 8px;
   align-self: center;
   grid-area: actions;
 }
@@ -460,6 +460,7 @@ button.favorite[aria-pressed="true"] svg {
     margin: 0;
   }
   .clip-actions {
+    gap: 4px;
     margin: 0 -8px 0 0;
     justify-self: end;
   }
@@ -901,16 +902,9 @@ button.copy-icon[data-copied="true"] {
   border-top: 1px solid var(--line);
   justify-content: flex-end;
 }
-.read-actions a {
-  margin-right: auto;
-  padding-inline: 0;
-}
 @media (max-width: 360px) {
   .read-actions .primary {
     padding-inline: 10px;
-  }
-  .read-actions a.link {
-    padding-inline: 0;
   }
   .selection .cluster {
     gap: 2px;
@@ -938,4 +932,47 @@ button.copy-icon[data-copied="true"] {
   ::view-transition-new(*) {
     animation: none;
   }
+}
+
+.clip-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--accent);
+  border-radius: 10px;
+}
+.clip-actions > .clip-link {
+  position: relative;
+  z-index: 2;
+}
+.clip-link:hover,
+.clip-links a:hover,
+.clip-links a:focus-visible {
+  background: var(--soft);
+}
+.clip-links ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.clip-links li + li {
+  border-top: 1px solid var(--line);
+}
+.clip-links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.clip-links a svg {
+  flex: none;
+  width: 15px;
+  color: var(--dim);
 }
