@@ -2,6 +2,7 @@ import { name as deviceName } from "@klipby/protocol";
 import { Check, Pencil, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { renameBrowser } from "./browser";
+import { t } from "./i18n";
 import type { Sync } from "./sync";
 
 export function DeviceName({ sync, name }: { sync: Sync; name: string }) {
@@ -33,8 +34,8 @@ export function DeviceName({ sync, name }: { sync: Sync; name: string }) {
         <button
           ref={trigger}
           className="edit-name"
-          aria-label="Cambiar nombre"
-          title="Cambiar nombre"
+          aria-label={t("Cambiar nombre")}
+          title={t("Cambiar nombre")}
           onClick={edit}
         >
           <Pencil />
@@ -47,7 +48,7 @@ export function DeviceName({ sync, name }: { sync: Sync; name: string }) {
       onSubmit={async (event) => {
         event.preventDefault();
         const parsed = deviceName.safeParse(value);
-        if (!parsed.success) return setError("Escribe un nombre válido.");
+        if (!parsed.success) return setError(t("Escribe un nombre válido."));
         if (busy || parsed.data === name) return;
         setBusy(true);
         try {
@@ -55,7 +56,7 @@ export function DeviceName({ sync, name }: { sync: Sync; name: string }) {
 
           close();
         } catch {
-          setError("No se pudo guardar el nombre.");
+          setError(t("No se pudo guardar el nombre."));
         } finally {
           setBusy(false);
         }
@@ -63,7 +64,7 @@ export function DeviceName({ sync, name }: { sync: Sync; name: string }) {
     >
       <div>
         <input
-          aria-label="Nombre del dispositivo"
+          aria-label={t("Nombre del dispositivo")}
           value={value}
           ref={input}
           maxLength={48}
@@ -79,13 +80,19 @@ export function DeviceName({ sync, name }: { sync: Sync; name: string }) {
         />
         <button
           className="soft"
-          aria-label="Guardar nombre"
-          title="Guardar nombre"
+          aria-label={t("Guardar nombre")}
+          title={t("Guardar nombre")}
           disabled={busy || !value.trim() || value.trim() === name}
         >
           <Check />
         </button>
-        <button type="button" aria-label="Cancelar" title="Cancelar" disabled={busy} onClick={close}>
+        <button
+          type="button"
+          aria-label={t("Cancelar")}
+          title={t("Cancelar")}
+          disabled={busy}
+          onClick={close}
+        >
           <X />
         </button>
       </div>

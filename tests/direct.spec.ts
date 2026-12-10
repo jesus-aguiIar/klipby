@@ -42,6 +42,43 @@ async function login(p: Page, url: string, sub: string) {
   await p.evaluate((value) => sessionStorage.setItem("test-google-id", value), sub);
   await btn(p, "Continuar con Google").click();
 }
+test("permite elegir el idioma en móvil antes de entrar con Google", async ({ browser }) => {
+  const { server, url } = await serveEmulator();
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 568 },
+    hasTouch: true,
+    locale: "en-US",
+  });
+  try {
+    await page.goto(url);
+    const header = page.getByRole("banner");
+    await expect(header.locator(".theme-button + .language-picker")).toBeVisible();
+    await header.getByRole("combobox", { name: "Language" }).tap();
+    const menu = page.getByRole("listbox");
+    await expect(menu).toBeVisible();
+    const bounds = await menu.boundingBox();
+    expect(bounds).not.toBeNull();
+    if (bounds) {
+      expect(bounds.x).toBeGreaterThanOrEqual(0);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
+    }
+    await menu.getByRole("option", { name: "Español" }).tap();
+    await expect(btn(page, "Continuar con Google")).toBeVisible();
+    await page.reload();
+    const picker = header.getByRole("combobox", { name: "Idioma" });
+    await expect(picker).toHaveText("ES");
+    await page.evaluate(() => sessionStorage.setItem("test-google-id", crypto.randomUUID()));
+    await btn(page, "Continuar con Google").tap();
+    await expect(field(page)).toBeVisible();
+    await expect(picker).toHaveText("ES");
+    await expect(page.getByRole("navigation")).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  } finally {
+    await page.close();
+    server.closeAllConnections();
+    server.close();
+  }
+});
 test("el primer acceso permite reintentar si Google tarda, se cierra o se bloquea", async ({ page }) => {
   const { server, url } = await serveEmulator();
   const enter = btn(page, "Continuar con Google");
@@ -128,6 +165,60 @@ test("Google sincroniza en ambos sentidos sin recargar y separa cuentas", async 
     await expect(mobile.getByRole("article")).toHaveCount(0);
   } finally {
     await mobile.close();
+    server.closeAllConnections();
+    server.close();
+  }
+});
+test("pegar, sincronizar y copiar conserva el texto completo y su espaciado", async ({
+  page,
+  browser,
+}) => {
+  const { server, url } = await serveEmulator();
+  const receiver = await browser.newPage();
+  const account = crypto.randomUUID();
+  const lines = [
+    "  Primer párrafo  ",
+    "",
+    "\tcolumna A\tcolumna B",
+    "  😀 e\u0301 café\u00a0· 漢字",
+    "<b>literal</b> y **Markdown**",
+    "0123456789".repeat(48),
+    "   ",
+    "",
+  ];
+  const expected = lines.join("\n");
+  try {
+    await login(page, url, account);
+    await page.evaluate((text) => {
+      Object.defineProperty(navigator, "clipboard", { value: { readText: async () => text } });
+    }, lines.join("\r\n"));
+    await btn(page, "Pegar").click();
+    await expect(field(page)).toHaveValue(expected);
+    await page
+      .getByRole("button", { name: /^Guardar/ })
+      .first()
+      .click();
+    await expect(field(page)).toHaveValue("");
+
+    await login(receiver, url, account);
+    const card = receiver.getByRole("article");
+    await expect(card).toBeVisible({ timeout: 12000 });
+    await receiver.reload();
+    await card.getByRole("button", { name: "Abrir clip" }).click();
+    const dialog = receiver.getByRole("dialog");
+    expect(
+      await dialog.getByRole("region", { name: "Contenido del clip" }).locator("p").textContent(),
+    ).toBe(expected);
+    await dialog.getByRole("button", { name: "Cerrar lectura" }).click();
+    await receiver.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async (text: string) => sessionStorage.setItem("test-copied-text", text) },
+      });
+    });
+    await card.getByRole("button", { name: "Copiar", exact: true }).click();
+    expect(await receiver.evaluate(() => sessionStorage.getItem("test-copied-text"))).toBe(expected);
+  } finally {
+    await receiver.close();
     server.closeAllConnections();
     server.close();
   }
@@ -328,6 +419,16 @@ test("cabecera estable, nombre editable y secciones en una columna", async ({ pa
     for (const width of [1280, 970, 821, 390, 375, 320]) {
       await page.setViewportSize({ width, height: 800 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      const [logo, picker, theme] = await Promise.all(
+        [".topbar .logo", ".topbar .language-picker button", ".topbar .theme-button"].map((selector) =>
+          page.locator(selector).boundingBox(),
+        ),
+      );
+      if (!logo || !picker || !theme) throw Error("Falta un control en la cabecera");
+      expect(Math.abs(logo.y + logo.height / 2 - (picker.y + picker.height / 2))).toBeLessThan(1);
+      expect(Math.abs(theme.y + theme.height / 2 - (picker.y + picker.height / 2))).toBeLessThan(1);
+      expect(theme.x + theme.width).toBeLessThanOrEqual(picker.x + 1);
+      expect(picker.x + picker.width).toBeLessThanOrEqual(width);
       await expect(btn(page, "Sincronizar")).toBeInViewport({ ratio: 1 });
     }
     await page.setViewportSize({ width: 1280, height: 850 });

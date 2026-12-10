@@ -16,11 +16,14 @@ import { Check, ChevronDown, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-type Choice<T> = { value: T; label: string };
+type Choice<T> = { value: T; label: string; lang?: string };
 type Props<T> = {
   id?: string;
   label: string;
+  displayValue?: string;
+  description?: string;
   icon?: LucideIcon;
+  align?: "start" | "end";
   value: T;
   options: readonly Choice<T>[];
   disabled?: boolean;
@@ -30,7 +33,10 @@ type Props<T> = {
 export function Select<T extends string | number>({
   id,
   label,
+  displayValue,
+  description,
   icon: Icon,
+  align = "start",
   value,
   options,
   disabled,
@@ -44,7 +50,7 @@ export function Select<T extends string | number>({
   const { refs, floatingStyles, context, isPositioned } = useFloating<HTMLButtonElement>({
     open,
     onOpenChange: setOpen,
-    placement: "bottom-start",
+    placement: `bottom-${align}`,
     strategy: "fixed",
     whileElementsMounted: autoUpdate,
     middleware: [
@@ -116,6 +122,8 @@ export function Select<T extends string | number>({
         disabled={disabled}
         id={id}
         aria-label={label}
+        aria-description={description}
+        title={description ? `${label} · ${description}` : undefined}
         ref={refs.setReference}
         {...getReferenceProps({
           onClick: () => refs.domReference.current?.focus({ preventScroll: true }),
@@ -139,7 +147,7 @@ export function Select<T extends string | number>({
         })}
       >
         {Icon && <Icon />}
-        <span>{options[selected]?.label ?? label}</span>
+        <span lang={options[selected]?.lang}>{displayValue ?? options[selected]?.label ?? label}</span>
         <ChevronDown className="caret" />
       </button>
       {open &&
@@ -166,7 +174,7 @@ export function Select<T extends string | number>({
                   onClick: () => select(index),
                 })}
               >
-                <span>{option.label}</span>
+                <span lang={option.lang}>{option.label}</span>
                 {index === selected && <Check />}
               </button>
             ))}

@@ -1,10 +1,12 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError } from "./api";
 import { useAppearance } from "./appearance";
 import { BrowserWelcome } from "./BrowserWelcome";
 import { createBrowser } from "./browser";
 import { configured } from "./cloudConfig";
+import { languageState, subscribeLanguage, t } from "./i18n";
+import { LanguagePicker } from "./LanguagePicker";
 import { type Installation, type Local, openLocal, readInstallation, storedInstallation } from "./local";
 import { recoverPreparation } from "./migration";
 import { Diagnostics, Update } from "./pwa";
@@ -19,7 +21,7 @@ export function Logo() {
   return (
     <div className="logo">
       <span className="brand-mark" aria-hidden="true" />
-      {brand}
+      <span className="brand-name">{brand}</span>
     </div>
   );
 }
@@ -57,18 +59,22 @@ export function App({ database }: { database?: string }) {
                 (await readInstallation(db)) ??
                 (await createBrowser(
                   db,
-                  matchMedia("(pointer: coarse)").matches ? "Mi móvil" : "Mi ordenador",
+                  matchMedia("(pointer: coarse)").matches ? t("Mi móvil") : t("Mi ordenador"),
                 )),
             );
           setLocal({ db, user });
         } catch {
           setError(
-            "No se pudo abrir el historial cifrado. Conserva los datos del sitio y vuelve a intentarlo.",
+            t(
+              "No se pudo abrir el historial cifrado. Conserva los datos del sitio y vuelve a intentarlo.",
+            ),
           );
         }
       } catch {
         setError(
-          "No se pudo abrir la copia local. Comprueba HTTPS, el almacenamiento y los permisos del navegador.",
+          t(
+            "No se pudo abrir la copia local. Comprueba HTTPS, el almacenamiento y los permisos del navegador.",
+          ),
         );
       }
     })();
@@ -92,10 +98,13 @@ export function App({ database }: { database?: string }) {
   if (!local)
     return (
       <main className="boot">
-        <Logo />
+        <div className="row">
+          <Logo />
+          <LanguagePicker />
+        </div>
         <p role="alert">{error}</p>
         <Diagnostics />
-        <button onClick={() => location.reload()}>Reintentar</button>
+        <button onClick={() => location.reload()}>{t("Reintentar")}</button>
       </main>
     );
   return (
@@ -123,7 +132,7 @@ export function App({ database }: { database?: string }) {
       )}
       {appearance.temporary && (
         <p role="status" className="notice">
-          El tema solo se conservará en esta pestaña.
+          {t("El tema solo se conservará en esta pestaña.")}
         </p>
       )}
       {!local.user && <Update />}
@@ -132,13 +141,16 @@ export function App({ database }: { database?: string }) {
 }
 const root = document.getElementById("root");
 const GoogleGate = lazy(async () => ({ default: (await import("./GoogleGate")).GoogleGate }));
-if (root)
-  createRoot(root).render(
-    configured ? (
-      <Suspense fallback={null}>
-        <GoogleGate />
-      </Suspense>
-    ) : (
-      <App />
-    ),
+function LocalizedApp() {
+  useSyncExternalStore(subscribeLanguage, languageState);
+  return configured ? (
+    <Suspense fallback={null}>
+      <GoogleGate />
+    </Suspense>
+  ) : (
+    <App />
   );
+}
+export function mount() {
+  if (root) createRoot(root).render(<LocalizedApp />);
+}

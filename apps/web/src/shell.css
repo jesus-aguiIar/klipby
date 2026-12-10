@@ -464,7 +464,7 @@ nav a span {
     gap: 0;
   }
 }
-@media (max-width: 365px) {
+@media (max-width: 390px) {
   .sync-info {
     width: 4.35rem;
   }
@@ -476,8 +476,83 @@ nav a span {
     display: none;
   }
 }
-@media (min-width: 366px) {
+@media (min-width: 391px) {
   .sync-info .short-status {
     display: none;
+  }
+}
+
+.welcome-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.language-picker {
+  position: relative;
+  flex: none;
+}
+.row:has(> .language-picker) {
+  flex-wrap: nowrap;
+}
+.vault-brand .language-picker {
+  margin-inline-start: auto;
+}
+.language-picker button.choice {
+  position: relative;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+}
+.language-picker .choice > svg:first-child {
+  width: 20px;
+  height: 20px;
+  transform: translate(-3px, -2px);
+  color: inherit;
+}
+.language-picker .choice > span {
+  position: absolute;
+  top: 22px;
+  right: 3px;
+  min-width: 18px;
+  padding: 1px 2px;
+  border-radius: 4px;
+  background: var(--panel);
+  color: inherit;
+  font-size: 0.625rem;
+  font-weight: 680;
+  line-height: 1.2;
+  text-align: center;
+}
+.language-picker .choice .caret {
+  display: none;
+}
+.language-picker button.choice:is(:hover, [aria-expanded="true"]),
+.language-picker button.choice:is(:hover, [aria-expanded="true"]) > span {
+  background: var(--soft);
+  color: var(--accent);
+}
+.language-picker [role="alert"] {
+  position: absolute;
+  z-index: 6;
+  inset-inline-end: 0;
+  width: min(220px, 65vw);
+  padding: 10px;
+  background: var(--panel);
+  color: var(--danger);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+@media (max-width: 359px) {
+  .topbar .brand-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

@@ -8,7 +8,7 @@ export const durations = [
   { value: 86400000, label: "24 horas" },
   { value: 604800000, label: "7 días" },
   { value: 0, label: "Sin caducidad" },
-];
+] as const;
 export function newChange(
   draft: Omit<Draft, "base"> & { base: Metadata | null },
   user: string,

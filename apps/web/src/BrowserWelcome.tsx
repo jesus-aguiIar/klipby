@@ -4,6 +4,8 @@ import { useState } from "react";
 import { message } from "./api";
 import { type Appearance, ThemeButton } from "./appearance";
 import { createBrowser } from "./browser";
+import { t } from "./i18n";
+import { LanguagePicker } from "./LanguagePicker";
 
 import type { Installation, Local } from "./local";
 import { Logo } from "./main";
@@ -25,7 +27,7 @@ export function BrowserWelcome({
   const [error, setError] = useState("");
   const [pending, setPending] = useState<{ vault: Vault; pass: string }>();
   const kind = quickKind();
-  const fallback = matchMedia("(pointer: coarse)").matches ? "Mi móvil" : "Mi equipo";
+  const fallback = matchMedia("(pointer: coarse)").matches ? t("Mi móvil") : t("Mi equipo");
   const parsed = deviceName.safeParse(name.trim() || fallback);
   async function start(phrase?: string, code?: string, quick = false) {
     if (!parsed.success || busy) return;
@@ -45,7 +47,9 @@ export function BrowserWelcome({
           next = { ...next, vault: await enableQuick(next.vault, next.pass) };
         } catch {
           setError(
-            "No se pudo activar el acceso rápido. Puedes reintentar o continuar con tu contraseña y configurarlo después en Ajustes.",
+            t(
+              "No se pudo activar el acceso rápido. Puedes reintentar o continuar con tu contraseña y configurarlo después en Ajustes.",
+            ),
           );
           return;
         }
@@ -62,7 +66,10 @@ export function BrowserWelcome({
     <div className="welcome">
       <header className="flex items-center justify-between gap-2">
         <Logo />
-        <ThemeButton appearance={appearance} />
+        <div className="welcome-tools">
+          <ThemeButton appearance={appearance} />
+          <LanguagePicker />
+        </div>
       </header>
       <main className="intro">
         <div className="bridge" aria-hidden="true">
@@ -71,12 +78,14 @@ export function BrowserWelcome({
         <section className="entry">
           {pending ? (
             <>
-              <h1>Abre tu bóveda más rápido</h1>
+              <h1>{t("Abre tu bóveda más rápido")}</h1>
               <p>
                 {kind === "keychain"
-                  ? "Usa el Llavero del Mac."
-                  : "Usa una llave de acceso compatible con la huella, el rostro o el PIN del sistema."}{" "}
-                Conserva tu contraseña por si cambias de dispositivo.
+                  ? t("Usa el Llavero del Mac.")
+                  : t(
+                      "Usa una llave de acceso compatible con la huella, el rostro o el PIN del sistema.",
+                    )}{" "}
+                {t("Conserva tu contraseña por si cambias de dispositivo.")}
               </p>
               <button
                 className="primary"
@@ -84,17 +93,19 @@ export function BrowserWelcome({
                 onClick={() => void start(undefined, undefined, true)}
               >
                 <Fingerprint />
-                {kind === "keychain" ? "Activar Llavero del Mac" : "Añadir llave de acceso"}
+                {kind === "keychain" ? t("Activar Llavero del Mac") : t("Añadir llave de acceso")}
               </button>
               <button disabled={busy} onClick={() => void start()}>
-                Continuar con mi contraseña
+                {t("Continuar con mi contraseña")}
               </button>
             </>
           ) : protect ? (
             <>
-              <h1>Protege tus clips</h1>
+              <h1>{t("Protege tus clips")}</h1>
               <p>
-                Elige una contraseña para desbloquear Klipby aquí. Cada dispositivo puede tener la suya.
+                {t(
+                  "Elige una contraseña para desbloquear Klipby aquí. Cada dispositivo puede tener la suya.",
+                )}
               </p>
               <CreateVault
                 busy={busy}
@@ -103,15 +114,15 @@ export function BrowserWelcome({
                   setError("");
                 }}
                 submit={(pass, code) => void start(pass, code)}
-                confirm={kind ? "Continuar" : "Abrir mis clips"}
+                confirm={kind ? t("Continuar") : t("Abrir mis clips")}
               />
             </>
           ) : (
             <>
-              <h1>Tus clips, en todos tus dispositivos</h1>
-              <p>Guarda tus clips en este navegador.</p>
+              <h1>{t("Tus clips, en todos tus dispositivos")}</h1>
+              <p>{t("Guarda tus clips en este navegador.")}</p>
               <label>
-                Nombre del dispositivo{" "}
+                {t("Nombre del dispositivo")}{" "}
                 <input
                   maxLength={48}
                   placeholder={fallback}
@@ -120,33 +131,34 @@ export function BrowserWelcome({
                   autoComplete="off"
                 />
               </label>
-              {!parsed.success && <small role="alert">Revisa el nombre del dispositivo.</small>}
+              {!parsed.success && <small role="alert">{t("Revisa el nombre del dispositivo.")}</small>}
               <button
                 className="primary"
                 disabled={busy || !parsed.success}
                 onClick={() => setProtect(true)}
               >
                 <ShieldCheck />
-                Proteger con bóveda
+                {t("Proteger con bóveda")}
               </button>
               <div className="local-choice">
                 <button className="soft" disabled={busy || !parsed.success} onClick={() => void start()}>
-                  Continuar sin bóveda <ArrowRight />
+                  {t("Continuar sin bóveda")} <ArrowRight />
                 </button>
                 <small>
-                  Tus clips seguirán cifrados, pero cualquier persona que abra Klipby aquí podrá leerlos
-                  sin contraseña.
+                  {t(
+                    "Tus clips seguirán cifrados, pero cualquier persona que abra Klipby aquí podrá leerlos sin contraseña.",
+                  )}
                 </small>
               </div>
             </>
           )}
-          {busy && <small role="status">Preparando el espacio…</small>}
+          {busy && <small role="status">{t("Preparando el espacio…")}</small>}
           {error && <p role="alert">{error}</p>}
         </section>
       </main>
       <footer className="privacy-caption">
         <ShieldCheck />
-        Cifrado en cada dispositivo
+        {t("Cifrado en cada dispositivo")}
       </footer>
     </div>
   );

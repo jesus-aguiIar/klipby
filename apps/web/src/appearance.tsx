@@ -1,5 +1,6 @@
 import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
+import { t } from "./i18n";
 
 export function preference(name: string) {
   try {
@@ -46,7 +47,7 @@ export function useAppearance() {
 export type Appearance = ReturnType<typeof useAppearance>;
 export function ThemeButton({ appearance }: { appearance: Appearance }) {
   const { night, choose } = appearance;
-  const label = night ? "Activar modo claro" : "Activar modo oscuro";
+  const label = night ? t("Activar modo claro") : t("Activar modo oscuro");
   return (
     <button
       type="button"

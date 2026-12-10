@@ -32,6 +32,7 @@ import {
 import { CloudSync } from "./cloudSync";
 import type { DirectView } from "./direct";
 import { auth, databaseName } from "./firebase";
+import { t } from "./i18n";
 import type { Installation, Local } from "./local";
 import { entry } from "./replica";
 import { strong } from "./vault";
@@ -100,7 +101,12 @@ export async function protectHistory(
       let n = 0;
       for (const row of docs) {
         progress(
-          `Protegiendo ${kind === "clips" ? "clips" : "dispositivos"} · ${++n} de ${docs.length}`,
+          t(
+            kind === "clips"
+              ? "Protegiendo clips · {done} de {total}"
+              : "Protegiendo dispositivos · {done} de {total}",
+            { done: ++n, total: docs.length },
+          ),
         );
         const path = scope(kind, owner, row.id);
         const epoch = row.get("epoch");
@@ -185,7 +191,7 @@ export class Cloud {
     const alive = () => n === this.generation && !this.stopped;
     const fail = () => {
       if (alive())
-        this.update({ status: "error", error: "No se pudo sincronizar. Vuelve a intentarlo." });
+        this.update({ status: "error", error: t("No se pudo sincronizar. Vuelve a intentarlo.") });
     };
     this.update({ active: true, status: "starting", error: undefined });
     try {
@@ -248,7 +254,7 @@ export class Cloud {
               if (alive())
                 this.update({
                   status,
-                  error: status === "error" ? "No se pudieron sincronizar los clips." : undefined,
+                  error: status === "error" ? t("No se pudieron sincronizar los clips.") : undefined,
                 });
             });
             void this.sync.start().catch(fail);

@@ -4,7 +4,7 @@ export default defineConfig({
   testMatch: "**/*.spec.ts",
   workers: 1,
   timeout: 60000,
-  use: { ignoreHTTPSErrors: true },
+  use: { ignoreHTTPSErrors: true, locale: "es-ES" },
   projects: [
     { name: "chromium", use: { browserName: "chromium" } },
     { name: "webkit", use: { browserName: "webkit" } },

@@ -10,6 +10,7 @@ import {
   restoreArchive,
   snapshot,
 } from "./backup";
+import { plural, t } from "./i18n";
 import type { Sync } from "./sync";
 import { strong } from "./vault";
 
@@ -44,7 +45,7 @@ export function Backups({ sync }: { sync: Sync }) {
     const timer = window.setTimeout(
       () => {
         setReview(undefined);
-        setError("La revisión caducó por seguridad. Vuelve a abrir la copia.");
+        setError(t("La revisión caducó por seguridad. Vuelve a abrir la copia."));
       },
       5 * 60 * 1000,
     );
@@ -69,7 +70,12 @@ export function Backups({ sync }: { sync: Sync }) {
         const result = await restoreArchive(sync, review.data, review.plan);
         reset();
         setNotice(
-          `${result.clips.length === 1 ? "Se añadió 1 clip." : `Se añadieron ${result.clips.length} clips.`}${result.restore ? " Borrador recuperado en el editor." : ""}`,
+          [
+            plural(result.clips.length, "Se añadió {count} clip.", "Se añadieron {count} clips."),
+            result.restore && t("Borrador recuperado en el editor."),
+          ]
+            .filter(Boolean)
+            .join(" "),
         );
         return;
       }
@@ -86,7 +92,17 @@ export function Backups({ sync }: { sync: Sync }) {
         window.setTimeout(() => URL.revokeObjectURL(url), 60000);
         reset();
         setNotice(
-          `Copia preparada con ${data.clips.length} ${data.clips.length === 1 ? "clip" : "clips"}${data.draft ? " y el borrador" : ""}. Comprueba la descarga y guarda la contraseña aparte.`,
+          [
+            plural(
+              data.clips.length,
+              "Copia preparada con {count} clip.",
+              "Copia preparada con {count} clips.",
+            ),
+            data.draft && t("Incluye tu borrador."),
+            t("Comprueba la descarga y guarda la contraseña aparte."),
+          ]
+            .filter(Boolean)
+            .join(" "),
         );
         return;
       }
@@ -99,7 +115,9 @@ export function Backups({ sync }: { sync: Sync }) {
       setError(
         e instanceof ApiError
           ? message(e)
-          : "No se pudo verificar la copia o el almacenamiento. Conserva el archivo y vuelve a intentarlo.",
+          : t(
+              "No se pudo verificar la copia o el almacenamiento. Conserva el archivo y vuelve a intentarlo.",
+            ),
       );
     } finally {
       setBusy(false);
@@ -111,19 +129,19 @@ export function Backups({ sync }: { sync: Sync }) {
     <section className="panel section backup-panel">
       <h2>
         <FileLock2 />
-        Copias cifradas
+        {t("Copias cifradas")}
       </h2>
       {!mode ? (
         <>
-          <p>Exporta tus clips y tu borrador antes de cambiar de navegador.</p>
+          <p>{t("Exporta tus clips y tu borrador antes de cambiar de navegador.")}</p>
           <div className="cluster vault-actions">
             <button className="soft" onClick={() => reset("export")}>
               <Download />
-              Exportar copia
+              {t("Exportar copia")}
             </button>
             <button className="soft" onClick={() => reset("import")}>
               <Upload />
-              Importar copia
+              {t("Importar copia")}
             </button>
           </div>
         </>
@@ -135,33 +153,38 @@ export function Backups({ sync }: { sync: Sync }) {
             void proceed();
           }}
         >
-          <h3>{exporting ? "Exportar copia" : "Importar copia"}</h3>
+          <h3>{exporting ? t("Exportar copia") : t("Importar copia")}</h3>
           {review && plan ? (
             <>
               <p>
                 <strong>
-                  {plan.clips.length === 1 ? "1 clip nuevo" : `${plan.clips.length} clips nuevos`}
+                  {plural(plan.clips.length, "{count} clip nuevo", "{count} clips nuevos")}
                 </strong>{" "}
-                · {plan.duplicates === 1 ? "1 repetido" : `${plan.duplicates} repetidos`} ·{" "}
-                {plan.expired === 1 ? "1 vencido" : `${plan.expired} vencidos`}
+                · {plural(plan.duplicates, "{count} repetido", "{count} repetidos")} ·{" "}
+                {plural(plan.expired, "{count} vencido", "{count} vencidos")}
               </p>
-              <small>Los clips actuales se conservarán. Se omiten los repetidos y los vencidos.</small>
+              <small>
+                {t("Los clips actuales se conservarán. Se omiten los repetidos y los vencidos.")}
+              </small>
               {review.data.draft && (
                 <small>
                   {plan.restore
-                    ? "El borrador se abrirá como texto nuevo en el editor."
-                    : "Se conserva tu borrador actual. Para recuperar el de la copia, deja el editor vacío e importa de nuevo."}
+                    ? t("El borrador se abrirá como texto nuevo en el editor.")
+                    : t(
+                        "Se conserva tu borrador actual. Para recuperar el de la copia, deja el editor vacío e importa de nuevo.",
+                      )}
                 </small>
               )}
               {sync.view().direct?.active && plan.clips.length > 0 && (
                 <p className="notice">
-                  Los equipos conectados recibirán los nuevos clips. El borrador permanece en este
-                  navegador.
+                  {t(
+                    "Los equipos conectados recibirán los nuevos clips. El borrador permanece en este navegador.",
+                  )}
                 </p>
               )}
               {(plan.clips.length > 0 || plan.restore) && (
                 <button disabled={busy} className="primary">
-                  Añadir al historial
+                  {t("Añadir al historial")}
                 </button>
               )}
             </>
@@ -169,20 +192,21 @@ export function Backups({ sync }: { sync: Sync }) {
             <>
               {exporting && (
                 <small>
-                  Elige una contraseña para este archivo y guárdala aparte. Necesitas al menos 14
-                  caracteres y 6 distintos. Para importarlo se usa la contraseña del archivo.
+                  {t(
+                    "Elige una contraseña para este archivo y guárdala aparte. Necesitas al menos 14 caracteres y 6 distintos. Para importarlo se usa la contraseña del archivo.",
+                  )}
                 </small>
               )}
               {mode === "import" && (
                 <label className="file-field">
                   <span>
                     <FolderOpen />
-                    {file?.name ?? "Elegir archivo .klipby"}
+                    {file?.name ?? t("Elegir archivo .klipby")}
                   </span>
                   <input
                     type="file"
                     required
-                    aria-label="Archivo de copia"
+                    aria-label={t("Archivo de copia")}
                     accept=".klipby,application/octet-stream"
                     disabled={busy}
                     onChange={(e) => {
@@ -199,7 +223,7 @@ export function Backups({ sync }: { sync: Sync }) {
                 </label>
               )}
               <label>
-                Contraseña de la copia
+                {t("Contraseña de la copia")}
                 <input
                   {...secret}
                   disabled={busy}
@@ -209,7 +233,7 @@ export function Backups({ sync }: { sync: Sync }) {
               </label>
               {exporting && (
                 <label>
-                  Repetir contraseña
+                  {t("Repetir contraseña")}
                   <input
                     {...secret}
                     disabled={busy}
@@ -219,7 +243,7 @@ export function Backups({ sync }: { sync: Sync }) {
                 </label>
               )}
               {exporting && repeat && repeat !== pass && (
-                <small role="alert">Las contraseñas aún no coinciden.</small>
+                <small role="alert">{t("Las contraseñas aún no coinciden.")}</small>
               )}
               <button
                 className="primary"
@@ -229,16 +253,16 @@ export function Backups({ sync }: { sync: Sync }) {
                   (mode === "import" && !file)
                 }
               >
-                {exporting ? "Descargar copia cifrada" : "Revisar contenido"}
+                {exporting ? t("Descargar copia cifrada") : t("Revisar contenido")}
               </button>
             </>
           )}
           <button type="button" disabled={busy} onClick={() => reset()}>
-            {review && !plan?.clips.length && !plan?.restore ? "Listo" : "Cancelar"}
+            {review && !plan?.clips.length && !plan?.restore ? t("Listo") : t("Cancelar")}
           </button>
         </form>
       )}
-      {busy && <small role="status">Procesando en este navegador…</small>}
+      {busy && <small role="status">{t("Procesando en este navegador…")}</small>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
     </section>

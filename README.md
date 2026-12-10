@@ -2,6 +2,8 @@
 
 Abre Klipby con la misma cuenta de Google en cada equipo. Escribe o pega un texto y pulsa **Guardar**. El borrador de un clip nuevo se queda en el navegador. Al editar un clip, pulsa **Guardar** para aplicar los cambios. Cerrar el editor los descarta. Los clips guardados se sincronizan al recuperar la conexión y desbloquear la bóveda.
 
+Klipby usa el primer idioma compatible del navegador. Puedes elegir español, inglés, francés, portugués o alemán en el selector de idioma de la cabecera, incluso antes de iniciar sesión. La elección se guarda en ese navegador. Si ninguno de tus idiomas está disponible, se usa inglés.
+
 ## Antes del primer despliegue con Google
 
 1. En la versión actual exporta una copia cifrada desde **Ajustes** en cada equipo que tenga clips únicos. Comprueba que puedes abrir el archivo. Guarda la contraseña por separado.

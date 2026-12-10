@@ -12,8 +12,8 @@ import type { Appearance } from "./appearance";
 import { Backups } from "./Backups";
 import { Duration } from "./Clips";
 import { configured } from "./cloudConfig";
+import { t } from "./i18n";
 import { modifier, touchInput } from "./input";
-
 import { Diagnostics, Install } from "./pwa";
 import type { Sync, View } from "./sync";
 import { Security } from "./VaultPanel";
@@ -74,32 +74,32 @@ export function Settings({
         <div className="row">
           <h2>
             <Wifi />
-            Sincronización
+            {t("Sincronización")}
           </h2>
           <small className="secured">
-            {!configured ? "Sin configurar" : view.direct?.active ? "Google" : "Local"}
+            {!configured ? t("Sin configurar") : view.direct?.active ? "Google" : t("Local")}
           </small>
         </div>
         <p>
           {configured
-            ? "Usa la misma cuenta de Google en todos tus equipos."
-            : "Solo en este navegador."}
+            ? t("Usa la misma cuenta de Google en todos tus equipos.")
+            : t("Solo en este navegador.")}
         </p>
         <a className="link" href="#devices">
-          Gestionar dispositivos
+          {t("Gestionar dispositivos")}
         </a>
       </section>
       <section className="panel section">
         <h2>
           <Palette />
-          Apariencia
+          {t("Apariencia")}
         </h2>
         <fieldset className="themes">
-          <legend className="sr-only">Tema</legend>
+          <legend className="sr-only">{t("Tema")}</legend>
           {[
-            ["system", "Sistema"],
-            ["light", "Claro"],
-            ["dark", "Oscuro"],
+            ["system", t("Sistema")],
+            ["light", t("Claro")],
+            ["dark", t("Oscuro")],
           ].map(([value, label]) => (
             <label key={value} data-preview={value}>
               <span className="preview" aria-hidden="true">
@@ -120,33 +120,38 @@ export function Settings({
             </label>
           ))}
         </fieldset>
-        <Toggle label="Historial compacto" value={compact} change={setCompact} />
-        <Toggle label="Texto monoespaciado" value={mono} change={setMono} />
+        <Toggle label={t("Historial compacto")} value={compact} change={setCompact} />
+        <Toggle label={t("Texto monoespaciado")} value={mono} change={setMono} />
       </section>
       <section className="panel section">
         <h2>
           <SlidersHorizontal />
-          Edición
+          {t("Edición")}
         </h2>
         <div className="setting">
-          <label htmlFor="default-duration">Duración de los nuevos clips</label>
+          <label htmlFor="default-duration">{t("Duración de los nuevos clips")}</label>
           <Duration id="default-duration" value={duration} onChange={setDuration} />
         </div>
-        <Toggle label="Atajos de una tecla (N y /)" value={shortcutsEnabled} change={setShortcuts} />
+        <Toggle
+          label={t("Atajos de una tecla (N y /)")}
+          value={shortcutsEnabled}
+          change={setShortcuts}
+        />
       </section>
       <section className="panel section">
         <h2>
           <HardDrive />
-          Datos y aplicación
+          {t("Datos y aplicación")}
         </h2>
         <p>
-          Antes de borrar los datos del navegador, exporta una copia para conservar tus borradores y
-          cambios pendientes.
+          {t(
+            "Antes de borrar los datos del navegador, exporta una copia para conservar tus borradores y cambios pendientes.",
+          )}
         </p>
         <Diagnostics />
         <Install />
       </section>
-      <small>Klipby · Versión 1.0.0</small>
+      <small>{t("Klipby · Versión 1.0.0")}</small>
     </div>
   );
 }
@@ -171,7 +176,7 @@ const questions = [
     "¿Puede una extensión leer mis clips?",
     "Sí, si tiene acceso a esta página mientras lees tus clips. Limita sus permisos.",
   ],
-];
+] as const;
 const privateQuestions = [
   [
     "¿Cómo vinculo otro dispositivo?",
@@ -205,7 +210,7 @@ const privateQuestions = [
     "¿Qué pasa si pierdo un dispositivo?",
     "Revisa el acceso en tu cuenta de Google. Cerrar sesión no borra las copias que ya recibió el equipo.",
   ],
-];
+] as const;
 function Question({ question, answer }: { question: string; answer: string }) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -229,22 +234,22 @@ export function Help() {
       <section className="panel section">
         <h2>
           <CircleHelp />
-          Preguntas frecuentes
+          {t("Preguntas frecuentes")}
         </h2>
         {[...privateQuestions, ...questions].map(([question, answer]) => (
-          <Question key={question} question={question} answer={answer} />
+          <Question key={question} question={t(question)} answer={t(answer)} />
         ))}
       </section>
       <section className="panel section">
         <h2>
           <Keyboard />
-          {touchInput ? "Atajos con teclado externo" : "Atajos de teclado"}
+          {touchInput ? t("Atajos con teclado externo") : t("Atajos de teclado")}
         </h2>
         {[
-          ["Ir al editor", "N"],
-          ["Buscar en el historial", "/"],
-          ["Guardar desde el editor", `${modifier} + Intro`],
-          ["Limpiar la búsqueda", "Esc"],
+          [t("Ir al editor"), "N"],
+          [t("Buscar en el historial"), "/"],
+          [t("Guardar desde el editor"), t("{modifier} + Intro", { modifier })],
+          [t("Limpiar la búsqueda"), "Esc"],
         ].map(([label, key]) => (
           <div className="row shortcut" key={key}>
             {label}
@@ -252,13 +257,13 @@ export function Help() {
           </div>
         ))}
         <small>
-          N y / funcionan en Clips cuando no estás escribiendo. Puedes desactivarlos en Ajustes.
+          {t("N y / funcionan en Clips cuando no estás escribiendo. Puedes desactivarlos en Ajustes.")}
         </small>
       </section>
       <section className="panel section help-connection">
         <h2>
           <Wifi />
-          Conexión e instalación
+          {t("Conexión e instalación")}
         </h2>
         <Diagnostics />
         <Install />

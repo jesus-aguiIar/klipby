@@ -3,6 +3,8 @@ import WebKit
 import Security
 import LocalAuthentication
 
+private func localized(_ key: String) -> String { NSLocalizedString(key, comment: "") }
+
 // Each web origin gets its own namespace. The bridge accepts no arbitrary
 // service, key material, filenames, external URLs or subframe requests.
 final class KeychainBridge: NSObject, WKScriptMessageHandlerWithReply {
@@ -18,12 +20,12 @@ final class KeychainBridge: NSObject, WKScriptMessageHandlerWithReply {
               let request = message.body as? [String: String], let action = request["action"],
               ["create", "read", "remove"].contains(action),
               let id = request["id"], id.count == 32, Data(base64Encoded: id)?.count == 24
-        else { replyHandler(nil, "Solicitud rechazada"); return }
+        else { replyHandler(nil, localized("Solicitud rechazada")); return }
         let service = "app.klipby.vault." + origin.absoluteString
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Self.perform(action, service, id)
             DispatchQueue.main.async {
-                replyHandler(result, result == nil ? "Llavero no disponible" : nil)
+                replyHandler(result, result == nil ? localized("Llavero no disponible") : nil)
             }
         }
     }
@@ -47,7 +49,7 @@ final class KeychainBridge: NSObject, WKScriptMessageHandlerWithReply {
         if action == "remove" { return SecItemDelete(query as CFDictionary) == errSecSuccess ? "ok" : nil }
         let context = LAContext()
         defer { context.invalidate() }
-        context.localizedReason = "Abrir la bóveda de Klipby en este Mac"
+        context.localizedReason = localized("Abrir la bóveda de Klipby en este Mac")
         query[kSecUseAuthenticationContext as String] = context
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -66,12 +68,12 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Salir de Klipby", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: localized("Salir de Klipby"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let mainItem = NSMenuItem()
         menu.addItem(mainItem)
         mainItem.submenu = appMenu
-        let edit = NSMenu(title: "Edición")
-        for (name, selector, key) in [("Deshacer","undo:","z"),("Cortar","cut:","x"),("Copiar","copy:","c"),("Pegar","paste:","v"),("Seleccionar todo","selectAll:","a")] {
+        let edit = NSMenu(title: localized("Edición"))
+        for (name, selector, key) in [(localized("Deshacer"),"undo:","z"),(localized("Cortar"),"cut:","x"),(localized("Copiar"),"copy:","c"),(localized("Pegar"),"paste:","v"),(localized("Seleccionar todo"),"selectAll:","a")] {
             edit.addItem(withTitle: name, action: NSSelectorFromString(selector), keyEquivalent: key)
         }
         let editItem = NSMenuItem()
@@ -108,10 +110,10 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code == NSURLErrorCancelled { return }
         let alert = NSAlert()
-        alert.messageText = "No se pudo conectar"
-        alert.informativeText = "Comprueba tu conexión a Internet y vuelve a intentar abrir Klipby."
-        alert.addButton(withTitle:"Reintentar")
-        alert.addButton(withTitle:"Salir")
+        alert.messageText = localized("No se pudo conectar")
+        alert.informativeText = localized("Comprueba tu conexión a Internet y vuelve a intentar abrir Klipby.")
+        alert.addButton(withTitle:localized("Reintentar"))
+        alert.addButton(withTitle:localized("Salir"))
         if alert.runModal() == .alertFirstButtonReturn { web.load(URLRequest(url:origin)) } else { NSApp.terminate(nil) }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

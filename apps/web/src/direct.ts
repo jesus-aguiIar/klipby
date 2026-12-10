@@ -1,5 +1,6 @@
 import type { Cloud } from "./cloud";
 import { configured } from "./cloudConfig";
+import { t } from "./i18n";
 import type { Installation, Local } from "./local";
 
 export type DirectView = {
@@ -60,7 +61,7 @@ export class Direct {
       })
       .catch(() => {
         if (!release.signal.aborted)
-          this.update({ status: "error", error: "No se pudo iniciar la sincronización." });
+          this.update({ status: "error", error: t("No se pudo iniciar la sincronización.") });
       });
   }
   stop() {
@@ -75,6 +76,6 @@ export class Direct {
     return this.client?.start();
   };
   rename = () =>
-    this.client?.rename().catch(() => this.update({ error: "No se pudo actualizar el nombre." }));
+    this.client?.rename().catch(() => this.update({ error: t("No se pudo actualizar el nombre.") }));
   push = () => this.client?.push();
 }

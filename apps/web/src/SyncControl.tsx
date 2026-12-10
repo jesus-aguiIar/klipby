@@ -1,6 +1,7 @@
 import { Check, CloudOff, RefreshCw, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Direct, DirectView } from "./direct";
+import { t } from "./i18n";
 
 export function SyncControl({
   direct,
@@ -39,32 +40,32 @@ export function SyncControl({
   const disconnected = status === "offline" && offline;
   const busy = !other && !error && !disconnected && (manual || status !== "online");
   const label = error
-    ? "Revisar"
+    ? t("Revisar")
     : other
-      ? "Otra pestaña"
+      ? t("Otra pestaña")
       : disconnected
-        ? "Sin conexión"
+        ? t("Sin conexión")
         : busy
-          ? "Sincronizando"
-          : "Al día";
+          ? t("Sincronizando")
+          : t("Al día");
   const shortLabel = error
-    ? "Revisar"
+    ? t("Revisar")
     : other
-      ? "En otra"
+      ? t("En otra")
       : disconnected
-        ? "Sin red"
+        ? t("Sin red")
         : busy
-          ? "En curso"
-          : "Al día";
+          ? t("En curso")
+          : t("Al día");
   const title =
     view?.error ??
     (other
-      ? "Otra pestaña sincroniza tus clips"
+      ? t("Otra pestaña sincroniza tus clips")
       : disconnected
-        ? "Sin conexión. Reintentar sincronización"
+        ? t("Sin conexión. Reintentar sincronización")
         : busy
-          ? "Sincronizando clips"
-          : "Sincronizar ahora");
+          ? t("Sincronizando clips")
+          : t("Sincronizar ahora"));
   const Icon = error ? TriangleAlert : disconnected ? CloudOff : !busy && done ? Check : RefreshCw;
   return (
     <div
@@ -75,9 +76,9 @@ export function SyncControl({
         href="#devices"
         className="sync-info"
         title={name}
-        aria-label={`Ver dispositivos · ${name ?? "Este equipo"}`}
+        aria-label={t("Ver dispositivos · {name}", { name: name ?? t("Este equipo") })}
       >
-        <strong>{name ?? "Este equipo"}</strong>
+        <strong>{name ?? t("Este equipo")}</strong>
         <span role="status" aria-live="polite">
           {shortLabel === label ? (
             label
@@ -92,7 +93,7 @@ export function SyncControl({
       <button
         type="button"
         className="sync-refresh"
-        aria-label="Sincronizar"
+        aria-label={t("Sincronizar")}
         title={title}
         aria-busy={busy}
         disabled={!view?.leader || busy}

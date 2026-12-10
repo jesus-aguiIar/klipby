@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { ThemeButton, useAppearance } from "./appearance";
 import { auth, databaseName } from "./firebase";
 import { googleLogin } from "./google";
+import { type Message, t } from "./i18n";
+import { LanguagePicker } from "./LanguagePicker";
 import { App, Logo } from "./main";
 import { Update } from "./pwa";
 
@@ -10,7 +12,7 @@ export function GoogleGate() {
   const [user, setUser] = useState<User | null>();
   const [slowStart, setSlowStart] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Message | "">("");
   const attempt = useRef(0);
   const popupTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -74,19 +76,25 @@ export function GoogleGate() {
   )
     return (
       <main className="boot">
-        <Logo />
-        <p>Usa tu navegador para entrar con Google.</p>
+        <div className="row">
+          <Logo />
+          <LanguagePicker />
+        </div>
+        <p>{t("Usa tu navegador para entrar con Google.")}</p>
         <a href="/" target="_blank" rel="noopener noreferrer" className="link">
-          Abrir Klipby en el navegador
+          {t("Abrir Klipby en el navegador")}
         </a>
       </main>
     );
   if (user === undefined)
     return slowStart ? (
       <main className="boot">
-        <Logo />
-        <p role="status">Está tardando en abrirse la sesión. Comprueba tu conexión.</p>
-        <button onClick={() => location.reload()}>Volver a cargar</button>
+        <div className="row">
+          <Logo />
+          <LanguagePicker />
+        </div>
+        <p role="status">{t("Está tardando en abrirse la sesión. Comprueba tu conexión.")}</p>
+        <button onClick={() => location.reload()}>{t("Volver a cargar")}</button>
       </main>
     ) : null;
   if (user) return <App key={user.uid} database={databaseName(user.uid)} />;
@@ -96,13 +104,15 @@ export function GoogleGate() {
         <WelcomeHeader />
         <main className="intro">
           <section className="entry google-entry">
-            <h1>Tus clips, en todos tus dispositivos</h1>
-            <p>Usa la misma cuenta de Google en tu móvil y tu ordenador.</p>
+            <h1>{t("Tus clips, en todos tus dispositivos")}</h1>
+            <p>{t("Usa la misma cuenta de Google en tu móvil y tu ordenador.")}</p>
             <button className="primary" onClick={() => void login()} disabled={busy} aria-busy={busy}>
-              {busy ? "Abriendo Google…" : "Continuar con Google"}
+              {busy ? t("Abriendo Google…") : t("Continuar con Google")}
             </button>
-            <small>Puedes proteger tu historial con una contraseña de Klipby desde Ajustes.</small>
-            {error && <p role="alert">{error}</p>}
+            <small>
+              {t("Puedes proteger tu historial con una contraseña de Klipby desde Ajustes.")}
+            </small>
+            {error && <p role="alert">{t(error)}</p>}
           </section>
         </main>
       </div>
@@ -110,7 +120,7 @@ export function GoogleGate() {
     </>
   );
 }
-function loginError(error: unknown) {
+function loginError(error: unknown): Message {
   switch ((error as { code?: string } | null)?.code) {
     case "auth/popup-blocked":
       return "El navegador bloqueó la ventana de Google. Permite las ventanas emergentes para Klipby y vuelve a intentarlo.";
@@ -137,7 +147,10 @@ function WelcomeHeader() {
   return (
     <header className="flex items-center justify-between">
       <Logo />
-      <ThemeButton appearance={appearance} />
+      <div className="welcome-tools">
+        <ThemeButton appearance={appearance} />
+        <LanguagePicker />
+      </div>
     </header>
   );
 }

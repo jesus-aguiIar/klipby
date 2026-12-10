@@ -1,5 +1,6 @@
+import { type Message, t } from "./i18n";
 export class ApiError extends Error {}
-const errors: Record<string, string> = {
+const errors: Record<string, Message> = {
   backupChanged: "El historial cambió en otra pestaña. Cancela y revisa el contenido de nuevo.",
   backupSize: "El archivo supera el límite de 64 MiB. No se ha modificado el historial.",
   backupInvalid: "La contraseña no coincide o la copia está dañada. Tu historial sigue intacto.",
@@ -22,9 +23,9 @@ const errors: Record<string, string> = {
   storage: "No se pudo abrir el almacenamiento. Revisa los permisos y la navegación privada.",
 };
 export function message(e: unknown) {
-  if (e instanceof ApiError) return errors[e.message] ?? "Revisa los datos y vuelve a intentarlo.";
-  if (e instanceof DOMException && e.name === "QuotaExceededError") return errors.quota;
+  if (e instanceof ApiError) return t(errors[e.message] ?? "Revisa los datos y vuelve a intentarlo.");
+  if (e instanceof DOMException && e.name === "QuotaExceededError") return t(errors.quota);
   if (e instanceof TypeError || (e instanceof DOMException && e.name === "TimeoutError"))
-    return "No se pudo completar la operación. Revisa la conexión y vuelve a intentarlo.";
-  return "La operación falló. Revisa el almacenamiento y la versión de la aplicación.";
+    return t("No se pudo completar la operación. Revisa la conexión y vuelve a intentarlo.");
+  return t("La operación falló. Revisa el almacenamiento y la versión de la aplicación.");
 }

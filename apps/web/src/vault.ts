@@ -1,6 +1,7 @@
 import { createKeyBundle, importKeyBundle, type Keys } from "@klipby/crypto";
 import { id, identity, time } from "@klipby/protocol";
 import { z } from "zod";
+import { t } from "./i18n";
 import type { Local } from "./local";
 
 const bytes = (length: number) => crypto.getRandomValues(new Uint8Array(length));
@@ -233,7 +234,11 @@ export async function enableQuick(v: Vault, pass: string): Promise<Vault> {
       const created = await navigator.credentials.create({
         publicKey: {
           rp: { name: "Klipby" },
-          user: { id: bytes(32), name: `Bóveda ${v.identity.id.slice(0, 8)}`, displayName: "Klipby" },
+          user: {
+            id: bytes(32),
+            name: `${t("Bóveda")} ${v.identity.id.slice(0, 8)}`,
+            displayName: "Klipby",
+          },
           challenge: bytes(32),
           pubKeyCredParams: [
             { type: "public-key", alg: -7 },
@@ -287,7 +292,7 @@ export const activity = {
   invite: "Invitación creada",
   approve: "Vinculación aprobada",
   reject: "Vinculación rechazada",
-};
+} as const;
 const log = z
   .array(
     z.strictObject({

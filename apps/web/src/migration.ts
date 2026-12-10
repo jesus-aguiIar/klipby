@@ -3,6 +3,7 @@ import * as p from "@klipby/protocol";
 import { z } from "zod";
 import { ApiError } from "./api";
 import { privateDirectory } from "./browser";
+import { t } from "./i18n";
 import { installation, type Local, readDraft, savedDraft } from "./local";
 import type { Sync } from "./sync";
 import { audit, createVault, unlock, vault } from "./vault";
@@ -129,9 +130,14 @@ async function prepare(
         if ((await openClip(staged.box, keys, item.meta, author)).original !== original)
           throw new ApiError("incomplete");
       }
-      progress(`Verificados ${Math.min(ids.length, i + 12)} de ${ids.length} clips`);
+      progress(
+        t("Verificados {done} de {total} clips", {
+          done: Math.min(ids.length, i + 12),
+          total: ids.length,
+        }),
+      );
     }
-    progress("Confirmando el cambio…");
+    progress(t("Confirmando el cambio…"));
     await install(db, j);
   } catch (e) {
     await discard(db, j);

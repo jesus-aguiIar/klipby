@@ -369,7 +369,7 @@ test("el indicador inicial funciona antes de React y respeta el movimiento reduc
   const wait = new Promise<void>((done) => {
     resume = done;
   });
-  await page.route("**/assets/index-*.js", async (route) => {
+  await page.route("**/assets/main-*.js", async (route) => {
     await wait;
     await route.continue();
   });
@@ -528,4 +528,37 @@ test("lectura y edición comparten la misma ventana y conservan el borrador", as
   await button(page, "Filtros").click();
   await page.getByRole("heading", { name: "Mis clips" }).click();
   await expect(page.locator("#clip-filters")).toHaveCount(0);
+});
+
+test("usa el idioma del navegador y permite cambiarlo sin perder el borrador, también sin red", async ({
+  browser,
+  host,
+}) => {
+  const page = await browser.newPage({ locale: "fr-CA" });
+  const select = async (label: string, choice: string) => {
+    await page.getByRole("banner").getByRole("combobox", { name: label, exact: true }).click();
+    await page.getByRole("option", { name: choice, exact: true }).click();
+  };
+  try {
+    await page.goto(host.origin);
+    await expect(page.locator("html")).toHaveAttribute("lang", "fr-CA");
+    await page.getByRole("button", { name: "Continuer sans coffre" }).click();
+    await page.getByRole("textbox", { name: "Texte du clip" }).fill("Ajustes");
+    await select("Langue", "Deutsch");
+    await expect(page.getByRole("textbox", { name: "Clip-Text" })).toHaveValue("Ajustes");
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", "de");
+    await page.getByRole("link", { name: "Einstellungen", exact: true }).click();
+    await expect(page.getByRole("main").getByRole("combobox", { name: "Sprache" })).toHaveCount(0);
+    await page.context().setOffline(true);
+    await select("Sprache", "Português");
+    await expect(page.getByRole("combobox", { name: "Idioma", exact: true })).toHaveText("PT");
+    await select("Idioma", "Idioma do navegador");
+    await expect(page.locator("html")).toHaveAttribute("lang", "fr-CA");
+  } finally {
+    await page.close();
+  }
 });

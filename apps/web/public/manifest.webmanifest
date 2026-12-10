@@ -2,7 +2,6 @@
   "id": "/",
   "name": "Klipby",
   "short_name": "Klipby",
-  "lang": "es",
   "display": "standalone",
   "start_url": "/",
   "scope": "/",

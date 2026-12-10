@@ -1,5 +1,6 @@
 import { TriangleAlert } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { t } from "./i18n";
 import { Popover } from "./Popover";
 
 type Prompt = { title: string; detail: string; action: string; onAccept: () => void };
@@ -26,7 +27,7 @@ export function ConfirmPopover({
             anchor.focus({ preventScroll: true });
           }}
         >
-          Cancelar
+          {t("Cancelar")}
         </button>
         <button type="button" className="destructive" onClick={onAccept}>
           {action}

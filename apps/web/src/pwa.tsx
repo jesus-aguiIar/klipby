@@ -1,5 +1,6 @@
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
+import { number, t } from "./i18n";
 import { Skeleton } from "./Skeleton";
 
 type Prompt = Event & { prompt: () => Promise<void> };
@@ -62,29 +63,31 @@ export function Install() {
   const ios =
     /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  if (standalone) return <span>Aplicación instalada</span>;
+  if (standalone) return <span>{t("Aplicación instalada")}</span>;
   if (ios)
     return (
       <details>
-        <summary>Añadir a la pantalla de inicio</summary>
+        <summary>{t("Añadir a la pantalla de inicio")}</summary>
         <p>
-          En Safari toca Compartir, elige Añadir a pantalla de inicio y confirma. Abre Klipby e inicia
-          sesión con Google.
+          {t(
+            "En Safari toca Compartir, elige Añadir a pantalla de inicio y confirma. Abre Klipby e inicia sesión con Google.",
+          )}
         </p>
       </details>
     );
   if (!install && /Android/i.test(navigator.userAgent))
     return (
       <details>
-        <summary>Añadir a la pantalla de inicio</summary>
+        <summary>{t("Añadir a la pantalla de inicio")}</summary>
         <p>
-          Abre el menú del navegador y busca Instalar aplicación o Añadir a pantalla de inicio. Si la
-          opción está disponible, confirma y abre Klipby desde el nuevo icono.
+          {t(
+            "Abre el menú del navegador y busca Instalar aplicación o Añadir a pantalla de inicio. Si la opción está disponible, confirma y abre Klipby desde el nuevo icono.",
+          )}
         </p>
       </details>
     );
   if (!install)
-    return <span>Abre el menú del navegador para consultar las opciones de instalación.</span>;
+    return <span>{t("Abre el menú del navegador para consultar las opciones de instalación.")}</span>;
   return (
     <button
       onClick={async () => {
@@ -93,7 +96,7 @@ export function Install() {
         change();
       }}
     >
-      <Download /> Instalar
+      <Download /> {t("Instalar")}
     </button>
   );
 }
@@ -126,19 +129,19 @@ export function Update({ ready }: { ready?: () => Promise<boolean> }) {
     setError("");
     try {
       if (ready && !(await ready())) {
-        setError("Termina de guardar el borrador antes de actualizar.");
+        setError(t("Termina de guardar el borrador antes de actualizar."));
         return;
       }
       const worker = registration?.waiting;
       if (worker) await activate(worker);
       if (!needsReload) throw new Error("update");
       if (ready && !(await ready())) {
-        setError("Termina de guardar el borrador antes de actualizar.");
+        setError(t("Termina de guardar el borrador antes de actualizar."));
         return;
       }
       location.reload();
     } catch {
-      setError("No se pudo actualizar. Cierra las pestañas de Klipby y vuelve a abrir la app.");
+      setError(t("No se pudo actualizar. Cierra las pestañas de Klipby y vuelve a abrir la app."));
     } finally {
       setBusy(false);
     }
@@ -146,15 +149,17 @@ export function Update({ ready }: { ready?: () => Promise<boolean> }) {
   if (unavailable)
     return (
       <p role="alert" className="notice">
-        Sin modo offline. Verifica el certificado, el espacio disponible y los permisos del navegador.
+        {t(
+          "Sin modo offline. Verifica el certificado, el espacio disponible y los permisos del navegador.",
+        )}
       </p>
     );
   if (!registration?.waiting && !needsReload && !busy && !error) return null;
   return (
     <div role="status" className="notice app-update">
-      <span>{error || "Nueva versión de Klipby disponible"}</span>
+      <span>{error || t("Nueva versión de Klipby disponible")}</span>
       <button className="primary" disabled={busy} onClick={apply}>
-        {busy ? "Actualizando…" : "Actualizar ahora"}
+        {busy ? t("Actualizando…") : t("Actualizar ahora")}
       </button>
     </div>
   );
@@ -163,25 +168,21 @@ export function Diagnostics() {
   const [open, setOpen] = useState(false);
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>Diagnóstico y conexión</summary>
+      <summary>{t("Diagnóstico y conexión")}</summary>
       {open && <StorageDetails />}
     </details>
   );
 }
 function StorageDetails() {
-  const [space, set] = useState("");
+  const [space, set] = useState<{ used: number; persisted: boolean } | null>();
   useEffect(() => {
     void (async () => {
       try {
         const estimate = await navigator.storage.estimate();
         const persisted = await navigator.storage.persisted();
-        set(
-          ((estimate.usage ?? 0) / 1048576).toFixed(2) +
-            " MiB locales · " +
-            (persisted ? "almacenamiento persistente" : "el navegador puede liberar espacio"),
-        );
+        set({ used: (estimate.usage ?? 0) / 1048576, persisted });
       } catch {
-        set("El navegador no informa de su cuota.");
+        set(null);
       }
     })();
   }, []);
@@ -190,18 +191,31 @@ function StorageDetails() {
       <p className="origin">{location.origin}</p>
       <dl className="diagnostics">
         {[
-          ["Contexto seguro", isSecureContext],
-          ["Cifrado web", Boolean(crypto?.subtle)],
-          ["Base de datos local", Boolean(window.indexedDB)],
-          ["Modo sin conexión", Boolean(navigator.serviceWorker?.controller)],
+          [t("Contexto seguro"), isSecureContext],
+          [t("Cifrado web"), Boolean(crypto?.subtle)],
+          [t("Base de datos local"), Boolean(window.indexedDB)],
+          [t("Modo sin conexión"), Boolean(navigator.serviceWorker?.controller)],
         ].map(([label, ok]) => (
           <div className="row" key={String(label)}>
             <dt>{label}</dt>
-            <dd data-ok={ok}>{ok ? "Disponible" : "Sin confirmar"}</dd>
+            <dd data-ok={ok}>{ok ? t("Disponible") : t("Sin confirmar")}</dd>
           </div>
         ))}
       </dl>
-      {space ? <p>{space}</p> : <Skeleton label="Consultando almacenamiento" />}
+      {space === undefined ? (
+        <Skeleton label={t("Consultando almacenamiento")} />
+      ) : (
+        <p>
+          {space
+            ? t("{size} MiB locales · {status}", {
+                size: number(space.used, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+                status: space.persisted
+                  ? t("almacenamiento persistente")
+                  : t("el navegador puede liberar espacio"),
+              })
+            : t("El navegador no informa de su cuota.")}
+        </p>
+      )}
     </>
   );
 }

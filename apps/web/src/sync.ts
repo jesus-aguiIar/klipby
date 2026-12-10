@@ -3,6 +3,7 @@ import * as p from "@klipby/protocol";
 import { ApiError, message } from "./api";
 import { commitBrowser } from "./browser";
 import { Direct, type DirectView } from "./direct";
+import { t } from "./i18n";
 import { type Change, change, type Draft, draft, type Installation, type Local } from "./local";
 import { type Card, searchIndex } from "./model";
 import { expiredKey } from "./replica";
@@ -182,7 +183,7 @@ export class Sync {
       cards,
       info,
       error: corrupt
-        ? "Hay clips que no se pudieron verificar. Conserva los datos y revisa tu copia cifrada."
+        ? t("Hay clips que no se pudieron verificar. Conserva los datos y revisa tu copia cifrada.")
         : "",
     });
   }
