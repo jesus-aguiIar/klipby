@@ -6,7 +6,16 @@ import {
   Settings2,
   ShieldCheck,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  lazy,
+  Suspense,
+  startTransition,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  ViewTransition,
+} from "react";
 import { message } from "./api";
 import { type Appearance, preference, ThemeButton } from "./appearance";
 import { Clips } from "./Clips";
@@ -59,6 +68,13 @@ export function Dashboard({
   const [, tick] = useState(0);
   const now = sync.now();
   useEffect(() => sync.start(), [sync]);
+  const initialPage = useRef(page);
+  useEffect(() => {
+    if (initialPage.current === page) return;
+    initialPage.current = page;
+    window.scrollTo(0, 0);
+    document.querySelector<HTMLElement>(".page-title h1")?.focus({ preventScroll: true });
+  }, [page]);
   useEffect(() => {
     let next = Infinity;
     for (const { clip } of view.cards) {
@@ -74,9 +90,13 @@ export function Dashboard({
   useEffect(() => {
     const update = () => tick((n) => n + 1);
     const navigate = () => {
-      setPage(route());
-      window.scrollTo(0, 0);
-      requestAnimationFrame(() => document.querySelector<HTMLElement>(".page-title h1")?.focus());
+      const next = route();
+      if (
+        matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        document.querySelector("dialog[open]")
+      )
+        setPage(next);
+      else startTransition(() => setPage(next));
     };
 
     window.addEventListener("hashchange", navigate);
@@ -180,9 +200,9 @@ export function Dashboard({
                   </h2>
                   <p>
                     {user.vault
-                      ? "Bóveda abierta. Bloquéala si vas a dejar el equipo."
+                      ? "Puedes leer tus clips. Bloquear la bóveda los oculta y pausa la sincronización en este navegador."
                       : configured
-                        ? "Sin bóveda, tu cuenta de Google da acceso a tus clips."
+                        ? "Tus clips están cifrados. Con tu cuenta de Google puedes abrirlos. Activa la bóveda si quieres pedir también una contraseña de Klipby."
                         : "Quien abra Klipby aquí puede leer tus clips sin contraseña."}
                   </p>
                   {user.vault && (
@@ -214,75 +234,76 @@ export function Dashboard({
             </div>
           </div>
         </header>
-        <main className="content" data-page={page.key}>
-          <div className="row page-title">
-            <h1 tabIndex={-1}>{page.key === "clips" ? "Mis clips" : page.title}</h1>
-            <div className="page-tools">
-              {page.key !== "help" && (
-                <a className="mobile-help" href="#help" aria-label="Ayuda" title="Ayuda">
-                  <HelpCircle />
-                </a>
-              )}
+        <ViewTransition name="page-content">
+          <main className="content" data-page={page.key}>
+            <div className="row page-title">
+              <h1 tabIndex={-1}>{page.key === "clips" ? "Mis clips" : page.title}</h1>
+              <div className="page-tools">
+                {page.key !== "help" && (
+                  <a className="mobile-help" href="#help" aria-label="Ayuda" title="Ayuda">
+                    <HelpCircle />
+                  </a>
+                )}
+              </div>
             </div>
-          </div>
-          {view.direct?.error && (
-            <p className="notice" role="alert">
-              {view.direct.error}
-            </p>
-          )}
-          {privacy.warning && (
-            <p className="notice" role="alert">
-              Conservamos la edición en esta pestaña porque no se pudo confirmar el guardado. Revisa el
-              borrador antes de cerrar.
-            </p>
-          )}
-          {(view.error || error) && (
-            <p role="alert" className="notice">
-              {error || view.error}
-              <button
-                onClick={() => {
-                  setError("");
-                  sync.sync();
-                }}
-              >
-                Reintentar
-              </button>
-            </p>
-          )}
-          <div hidden={page.key !== "clips"}>
-            <Clips
-              active={page.key === "clips" && !privacy.guard && !view.migration}
-              {...{ sync, view, duration, mono, now, run, shortcutsEnabled }}
-            />
-          </div>
-          <Suspense fallback={<Skeleton label="Cargando dispositivos" panels />}>
-            {page.key === "devices" &&
-              (configured ? (
-                <DirectDevices sync={sync} view={view.direct} me={me} />
-              ) : (
-                <p>Solo en este navegador.</p>
-              ))}
-
-            {page.key === "help" && <Help />}
-            {page.key === "settings" && (
-              <Settings
-                {...{
-                  appearance,
-                  mono,
-                  setMono,
-                  compact,
-                  setCompact,
-                  shortcutsEnabled,
-                  setShortcuts,
-                  duration,
-                  setDuration,
-                  view,
-                  sync,
-                }}
-              />
+            {view.direct?.error && (
+              <p className="notice" role="alert">
+                {view.direct.error}
+              </p>
             )}
-          </Suspense>
-        </main>
+            {privacy.warning && (
+              <p className="notice" role="alert">
+                No se pudo guardar el borrador. Revísalo antes de cerrar esta pestaña.
+              </p>
+            )}
+            {(view.error || error) && (
+              <p role="alert" className="notice">
+                {error || view.error}
+                <button
+                  onClick={() => {
+                    setError("");
+                    sync.sync();
+                  }}
+                >
+                  Reintentar
+                </button>
+              </p>
+            )}
+            <div hidden={page.key !== "clips"}>
+              <Clips
+                active={page.key === "clips" && !privacy.guard && !view.migration}
+                {...{ sync, view, duration, mono, now, run, shortcutsEnabled }}
+              />
+            </div>
+            <Suspense fallback={<Skeleton label="Cargando dispositivos" panels />}>
+              {page.key === "devices" &&
+                (configured ? (
+                  <DirectDevices sync={sync} view={view.direct} me={me} />
+                ) : (
+                  <p>Solo en este navegador.</p>
+                ))}
+
+              {page.key === "help" && <Help />}
+              {page.key === "settings" && (
+                <Settings
+                  {...{
+                    appearance,
+                    mono,
+                    setMono,
+                    compact,
+                    setCompact,
+                    shortcutsEnabled,
+                    setShortcuts,
+                    duration,
+                    setDuration,
+                    view,
+                    sync,
+                  }}
+                />
+              )}
+            </Suspense>
+          </main>
+        </ViewTransition>
         <footer className="privacy-caption">
           <ShieldCheck />
           {user.vault

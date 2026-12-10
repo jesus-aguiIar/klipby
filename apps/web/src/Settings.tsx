@@ -10,9 +10,9 @@ import {
 import { useId, useState } from "react";
 import type { Appearance } from "./appearance";
 import { Backups } from "./Backups";
-
 import { Duration } from "./Clips";
 import { configured } from "./cloudConfig";
+import { modifier, touchInput } from "./input";
 
 import { Diagnostics, Install } from "./pwa";
 import type { Sync, View } from "./sync";
@@ -157,11 +157,11 @@ const questions = [
   ],
   [
     "¿Cómo copio varios clips a la vez?",
-    "Pulsa Seleccionar, marca los clips y toca Copiar selección. Cada clip irá en una línea.",
+    "Pulsa Seleccionar, toca los clips y usa el icono de copiar en la barra inferior. Copia los sensibles por separado.",
   ],
   [
     "¿Cómo elimino varios clips?",
-    "Pulsa Seleccionar, marca los clips y toca Eliminar. Para vaciar el historial, quita los filtros y deja la selección vacía.",
+    "Pulsa Seleccionar y toca los clips. La casilla inferior marca todos los resultados, incluso los que aún no ves. Pulsa la papelera y confirma.",
   ],
   [
     "¿Se borran los favoritos al caducar?",
@@ -175,7 +175,7 @@ const questions = [
 const privateQuestions = [
   [
     "¿Cómo vinculo otro dispositivo?",
-    "Abre Klipby e inicia sesión con la misma cuenta de Google. Si activaste la bóveda, escribe su contraseña.",
+    "Abre Klipby e inicia sesión con la misma cuenta de Google. Si activaste la bóveda, usa su contraseña original o tu clave de recuperación.",
   ],
   [
     "¿Cuándo llegan los clips?",
@@ -187,7 +187,15 @@ const privateQuestions = [
   ],
   [
     "¿Qué protege la bóveda?",
-    "La bóveda pide tu contraseña para abrir los clips en este equipo. Al bloquearla se pausa la sincronización.",
+    "Tus clips ya se guardan cifrados. La bóveda añade una contraseña de Klipby para abrir el historial. Si la bloqueas, tus clips se ocultan y la sincronización se pausa.",
+  ],
+  [
+    "¿Cómo recupero mis clips en un equipo nuevo?",
+    "Entra con la misma cuenta de Google. Si activaste la bóveda, usa su contraseña original o la clave de recuperación. Para recuperar un borrador local, importa una copia que lo incluya.",
+  ],
+  [
+    "¿Y si olvido la contraseña de la bóveda?",
+    "Pulsa «Usar clave de recuperación» e introduce la que guardaste al activar la bóveda. Si pierdes ambas, para recuperar tus clips necesitarás un equipo que aún puedas desbloquear o una copia exportada y su contraseña.",
   ],
   [
     "¿Qué guarda Klipby en el servidor?",
@@ -230,15 +238,12 @@ export function Help() {
       <section className="panel section">
         <h2>
           <Keyboard />
-          Atajos de teclado
+          {touchInput ? "Atajos con teclado externo" : "Atajos de teclado"}
         </h2>
         {[
           ["Ir al editor", "N"],
           ["Buscar en el historial", "/"],
-          [
-            "Guardar desde el editor",
-            /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ + Intro" : "Ctrl + Intro",
-          ],
+          ["Guardar desde el editor", `${modifier} + Intro`],
           ["Limpiar la búsqueda", "Esc"],
         ].map(([label, key]) => (
           <div className="row shortcut" key={key}>

@@ -169,8 +169,8 @@ export function Backups({ sync }: { sync: Sync }) {
             <>
               {exporting && (
                 <small>
-                  Elige una contraseña para este archivo. Usa al menos 14 caracteres y 6 distintos. Si la
-                  pierdes, Klipby no podrá abrir la copia.
+                  Elige una contraseña para este archivo y guárdala aparte. Necesitas al menos 14
+                  caracteres y 6 distintos. Para importarlo se usa la contraseña del archivo.
                 </small>
               )}
               {mode === "import" && (

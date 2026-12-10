@@ -23,7 +23,7 @@ La sesión de Firebase Auth debe proceder de Google y su UID debe coincidir con 
 
 En modo `account`, el documento de la cuenta contiene la clave aleatoria de 256 bits. En `rotating`, mantiene la anterior y dos copias cifradas de la nueva, protegidas por contraseña y recuperación. Solo se permite pasar registros de la versión 0 a la 1. Cada documento se procesa en una transacción y se verifica. Una interrupción se reanuda con la misma clave nueva. En `vault`, el documento ya no contiene la clave en claro. La contraseña se deriva con PBKDF2-SHA-256, sal aleatoria y 600 000 iteraciones. Cada sobre usa AES-GCM y vincula el contexto del proyecto y usuario.
 
-El SDK usa una caché en memoria. IndexedDB conserva la copia local por cuenta. El historial usa una escucha incremental por fecha y una transacción por escritura. El botón **Sincronizar** vuelve a consultar el historial completo y puede consumir más lecturas. La activación también requiere lecturas y escrituras por documento. Revisa el consumo antes de abrir el servicio al público.
+El SDK usa una caché en memoria. IndexedDB conserva la copia local por cuenta. El historial usa una escucha incremental por fecha y una transacción por escritura. El botón **Sincronizar** envía los cambios pendientes y aprovecha la escucha activa para recibir novedades. Al reconectar, la consulta parte de la última fecha procesada. La primera sincronización de un equipo descarga el historial disponible. La activación también requiere lecturas y escrituras por documento. Revisa el consumo antes de abrir el servicio al público.
 
 ## Pruebas locales
 

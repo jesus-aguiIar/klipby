@@ -6,12 +6,19 @@ import { ApiError } from "./api";
 import { durations } from "./model";
 import { type Vault, vault } from "./vault";
 
-export const draft = z.strictObject({
-  text: z.string().max(131072),
-  duration: z.int().refine((n) => n === -1 || durations.some((d) => d.value === n)),
-  base: p.metadata.nullable(),
-  favorite: z.boolean(),
-});
+export const draft = z
+  .strictObject({
+    text: z.string().max(131072),
+    duration: z.int().refine((n) => n === -1 || durations.some((d) => d.value === n)),
+    base: p.metadata.nullable(),
+    favorite: z.boolean(),
+  })
+  .transform(({ text, favorite, duration }) => ({
+    text,
+    favorite,
+    duration: duration === -1 ? 86400000 : duration,
+    base: null,
+  }));
 export type Draft = z.infer<typeof draft>;
 export const change = z.strictObject({
   sensitive: z.literal(true).optional(),

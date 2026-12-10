@@ -318,6 +318,9 @@ dialog::backdrop {
   background: #09181755;
   backdrop-filter: blur(3px);
 }
+html {
+  scrollbar-gutter: stable;
+}
 html:has(dialog[open]) {
   overflow: hidden;
 }

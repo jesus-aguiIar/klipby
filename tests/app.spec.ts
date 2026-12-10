@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import express from "express";
 
 const test = base.extend<{ host: { origin: string; deploy: () => void } }>({
@@ -34,15 +34,14 @@ const test = base.extend<{ host: { origin: string; deploy: () => void } }>({
     }
   },
 });
-const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
+const button = (p: Page | Locator, name: string) => p.getByRole("button", { name, exact: true });
 async function clipAction(page: Page, action: "Editar" | "Eliminar", card = page.getByRole("article")) {
-  await card.getByRole("button", { name: "Opciones del clip" }).click();
-  const menu = page.getByRole("dialog", { name: "Opciones del clip" });
-  await expect(menu).toHaveAttribute("aria-modal", "false");
-  await menu.getByRole("button", { name: action }).click();
+  if (action === "Eliminar") return card.getByRole("button", { name: "Eliminar clip" }).click();
+  await card.getByRole("button", { name: "Abrir clip" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Editar", exact: true }).click();
 }
-const editor = (p: Page) => p.getByRole("textbox", { name: "Texto del clip" });
-async function choose(p: Page, label: string, option: string) {
+const editor = (p: Page | Locator) => p.getByRole("textbox", { name: "Texto del clip" });
+async function choose(p: Page | Locator, label: string, option: string) {
   const trigger = p.getByRole("combobox", { name: label, exact: true });
   await trigger.click();
   const list = p.getByRole("listbox", { name: label });
@@ -103,14 +102,14 @@ test("Niebla · edición adaptable, selector, borrador y navegación sin modales
   await clipAction(page, "Editar");
   const modal = page.locator("dialog:modal");
   await expect(modal).toHaveAccessibleName("Editar clip");
-  await expect(editor(page)).toBeFocused();
+  await expect(editor(modal)).toBeFocused();
   await expect
     .poll(() => modal.evaluate((el) => Math.abs(el.getBoundingClientRect().bottom - innerHeight)))
     .toBeLessThan(1);
-  await choose(page, "Duración", "7 días");
-  await editor(page).fill("Edición sin publicar");
+  await choose(modal, "Duración", "7 días");
+  await editor(modal).fill("Edición sin publicar");
   await page.setViewportSize({ width: 320, height: 310 });
-  await expect(button(page, "Guardar")).toBeInViewport({ ratio: 1 });
+  await expect(button(modal, "Guardar")).toBeInViewport({ ratio: 1 });
   await expect.poll(() => modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   await page.keyboard.press("Escape");
   await expect(modal).toHaveCount(0);
@@ -118,8 +117,9 @@ test("Niebla · edición adaptable, selector, borrador y navegación sin modales
   await navigate(page, "Ajustes");
   await expect(page.locator(":modal")).toHaveCount(0);
   await navigate(page, "Clips");
-  await button(page, "Continuar edición").click();
-  await expect(editor(page)).toHaveValue("Edición sin publicar");
+  await expect(editor(page)).toHaveValue("");
+  await clipAction(page, "Editar");
+  await expect(editor(modal)).toHaveValue("Nota de ejemplo");
   await expect
     .poll(() =>
       modal.evaluate((el) => {
@@ -131,14 +131,15 @@ test("Niebla · edición adaptable, selector, borrador y navegación sin modales
       }),
     )
     .toBeLessThan(2);
-  await expect(modal.getByRole("combobox")).toHaveText("7 días");
+  await expect(modal.getByRole("combobox")).toHaveText("Mantener vencimiento");
+  await editor(modal).fill("Edición publicada");
   await modal.getByRole("combobox").click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("listbox")).toHaveCount(0);
   await expect(modal).toBeVisible();
-  await button(page, "Guardar").click();
+  await button(modal, "Guardar").click();
   await expect(modal).toHaveCount(0);
-  await expect(page.getByRole("article")).toContainText("Edición sin publicar");
+  await expect(page.getByRole("article")).toContainText("Edición publicada");
 });
 
 test("privado por defecto, sin API, protege y recupera clips y borrador sin red", async ({
@@ -384,4 +385,147 @@ test("el indicador inicial funciona antes de React y respeta el movimiento reduc
   }
   await expect(page.getByLabel("Nombre del dispositivo")).toBeVisible();
   await expect(launch).toBeHidden();
+});
+
+test("lectura, filtros y selección táctil de toda la tarjeta", async ({ browser, host }) => {
+  const page = await browser.newPage({
+    viewport: { width: 375, height: 720 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          readText: async () => {
+            throw new Error("denied");
+          },
+        },
+      });
+    });
+    await owner(page, host);
+    await button(page, "Pegar").tap();
+    await expect(page.getByText("Mantén pulsado el campo y elige «Pegar».")).toBeVisible();
+    await editor(page).fill("Primer texto");
+    await expect(page.locator(".draft-fold")).toHaveCSS("opacity", "1");
+    await save(page, "Primer texto");
+    const long = `${"Contenido largo en varias líneas.\n".repeat(45)}Final`;
+    await save(page, long);
+    const search = page.getByRole("searchbox");
+    await search.focus();
+    await expect(search).toHaveCSS("font-size", "16px");
+    const searchTop = () => search.evaluate((el) => Math.abs(el.getBoundingClientRect().top - 16));
+    await expect.poll(searchTop).toBeLessThan(9);
+    await page.setViewportSize({ width: 375, height: 430 });
+    await expect.poll(searchTop).toBeLessThan(9);
+    await search.fill("Contenido");
+    await expect(page.getByRole("article")).toHaveCount(1);
+    await search.fill("");
+    await page.setViewportSize({ width: 375, height: 720 });
+    await expect.poll(searchTop).toBeLessThan(9);
+    const firstTop = () =>
+      page
+        .getByRole("article")
+        .first()
+        .evaluate((el) => el.getBoundingClientRect().top);
+    const before = await firstTop();
+    const filters = button(page, "Filtros");
+    await filters.tap();
+    await expect(page.locator("#clip-filters:popover-open")).toBeInViewport({ ratio: 1 });
+    expect(await firstTop()).toBeCloseTo(before, 0);
+    await choose(page, "Ordenar clips", "Más recientes");
+    await expect(page.locator("#clip-filters")).toBeVisible();
+    await filters.tap();
+    await expect(page.locator("#clip-filters")).toHaveCount(0);
+    const item = page.getByRole("article").first();
+    await item.tap();
+    const sheet = page.locator("dialog:modal");
+    const content = sheet.locator(".read-scroll");
+    await expect(content).toContainText("Final");
+    await expect(button(page, "Cerrar lectura")).not.toBeFocused();
+    await expect.poll(() => content.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await content.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    expect(await content.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await expect(sheet.locator("textarea")).toHaveCount(0);
+    expect(await sheet.evaluate((el) => el.clientHeight / innerHeight)).toBeGreaterThan(0.8);
+    await button(page, "Cerrar lectura").tap();
+    await button(page, "Seleccionar").tap();
+    await item.tap();
+    await expect(item.getByRole("checkbox")).toBeChecked();
+    await item.tap();
+    await expect(item.getByRole("checkbox")).not.toBeChecked();
+    await page.getByLabel("Seleccionar todos los resultados").check();
+    await expect(page.locator(".selection")).toBeInViewport({ ratio: 1 });
+    await button(page, "Eliminar selección").tap();
+    await button(page, "Eliminar 2 clips").tap();
+    await expect(page.getByRole("article")).toHaveCount(0);
+  } finally {
+    await page.close();
+  }
+});
+
+test("lectura y edición comparten la misma ventana y conservan el borrador", async ({ page, host }) => {
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await owner(page, host);
+  await save(page, "Una nota");
+  await editor(page).fill("Mi borrador");
+  await button(page, "Abrir clip").click();
+  const sheet = page.locator("dialog:modal");
+  await expect(page.locator("#read-title")).toBeFocused();
+  await page.keyboard.press(
+    page.context().browser()?.browserType().name() === "webkit" ? "Alt+Tab" : "Tab",
+  );
+  await expect(button(page, "Cerrar lectura")).toBeFocused();
+  await sheet.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map((a) => a.finished));
+    el.setAttribute("data-same-sheet", "yes");
+  });
+  const box = await sheet.boundingBox();
+  const position = () =>
+    page
+      .locator("article")
+      .first()
+      .evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return [rect.x, rect.y, rect.width, rect.height, window.scrollY];
+      });
+  const before = await position();
+  await button(page, "Editar").click();
+  await expect(sheet).toHaveAccessibleName("Editar clip");
+  await expect(sheet).toHaveAttribute("data-same-sheet", "yes");
+  expect(await sheet.boundingBox()).toEqual(box);
+  await expect(editor(sheet)).toBeFocused();
+  await editor(sheet).fill("Cambios que se descartan");
+  await expect(sheet).not.toContainText("Borrador local");
+  await expect(page.locator("#editor")).toHaveValue("Mi borrador");
+  expect(await position()).toEqual(before);
+  await button(page, "Cerrar edición").click();
+  await expect(page.getByRole("article")).toContainText("Una nota");
+  await expect(editor(page)).toHaveValue("Mi borrador");
+
+  await clipAction(page, "Editar");
+  await expect(editor(sheet)).toHaveValue("Una nota");
+  await editor(sheet).fill("Cambio temporal");
+  await page.reload();
+  await expect(editor(page)).toHaveValue("Mi borrador");
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole("article")).toContainText("Una nota");
+  await clipAction(page, "Editar");
+  await editor(sheet).fill("Cambio definitivo");
+  await button(sheet, "Guardar").click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("article")).toContainText("Cambio definitivo");
+  await page.reload();
+  await expect(editor(page)).toHaveValue("Mi borrador");
+  await expect(page.getByRole("article")).toContainText("Cambio definitivo");
+  await button(page, "Filtros").click();
+  await expect(page.locator("#clip-filters")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Filtros")).toBeFocused();
+  await button(page, "Filtros").click();
+  await page.getByRole("heading", { name: "Mis clips" }).click();
+  await expect(page.locator("#clip-filters")).toHaveCount(0);
 });

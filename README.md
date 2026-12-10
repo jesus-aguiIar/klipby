@@ -1,6 +1,6 @@
 # Klipby
 
-Abre Klipby con la misma cuenta de Google en cada equipo. Escribe o pega un texto y pulsa **Guardar**. Los borradores se quedan en el navegador. Los clips guardados se sincronizan al recuperar la conexión y desbloquear la bóveda.
+Abre Klipby con la misma cuenta de Google en cada equipo. Escribe o pega un texto y pulsa **Guardar**. El borrador de un clip nuevo se queda en el navegador. Al editar un clip, pulsa **Guardar** para aplicar los cambios. Cerrar el editor los descarta. Los clips guardados se sincronizan al recuperar la conexión y desbloquear la bóveda.
 
 ## Antes del primer despliegue con Google
 
@@ -10,13 +10,13 @@ Abre Klipby con la misma cuenta de Google en cada equipo. Escribe o pega un text
 
 ## Seguridad y recuperación
 
-Sin bóveda, la cuenta da acceso al historial cifrado y a la clave. En **Ajustes → Activar bóveda**, crea una contraseña y guarda la clave de recuperación fuera del dispositivo. Klipby cambia la clave de todo el historial. Deja abierta la app hasta que termine. En cada equipo tendrás que abrir la bóveda para proteger también la copia local. [Límites del cifrado](docs/seguridad.md).
+Tus clips se guardan cifrados. Sin bóveda, basta con iniciar sesión en Google para leer el historial sincronizado. En **Ajustes → Activar bóveda** puedes añadir una contraseña de Klipby. La app vuelve a cifrar el historial y protege su clave con esa contraseña. Mantén Klipby abierto hasta que termine y desbloquea la bóveda en cada equipo. [Límites del cifrado](docs/seguridad.md).
 
-Al cambiar la contraseña local solo cambia el desbloqueo en ese navegador. Conserva la contraseña original o la clave de recuperación para equipos nuevos. Si olvidas ambas, Google por sí solo no puede recuperar los clips protegidos.
+**Para recuperar tus clips en un equipo nuevo**, entra con la misma cuenta de Google. Si activaste la bóveda, escribe su contraseña original o elige **Usar clave de recuperación**. Guarda esa clave fuera de Klipby. La contraseña que cambies después en un navegador sirve para desbloquear ese navegador. Si pierdes tanto la contraseña original como la clave de recuperación, Google por sí solo no puede abrir el historial protegido en un equipo nuevo.
 
 ## Copias cifradas
 
-El archivo contiene los clips vigentes disponibles en el dispositivo, favoritos, sensibilidad, caducidades y el borrador guardado. Se omiten los vencidos y se conservan los duplicados deliberados hasta la cantidad que contenía el archivo. Si ya hay un borrador, se mantiene el actual. Un borrador de edición se recupera como texto nuevo. La contraseña de la copia es independiente de la bóveda. La clave de recuperación solo sirve si conservas los datos de ese perfil. Las copias admiten hasta 64 MiB y 10 000 entradas.
+El archivo contiene los clips vigentes disponibles en el dispositivo, favoritos, sensibilidad, caducidades y el borrador guardado. Se omiten los vencidos y se conservan los duplicados deliberados hasta la cantidad que contenía el archivo. Si ya hay un borrador, se mantiene el actual. La contraseña de la copia es independiente de la bóveda. Para recuperar un borrador local necesitas el navegador donde lo escribiste o una copia que lo incluya. Las copias admiten hasta 64 MiB y 10 000 entradas.
 
 ## Alojamiento en Netlify
 

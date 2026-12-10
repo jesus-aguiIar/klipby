@@ -115,14 +115,7 @@ export function planImport(data: Archive, existing: Archive, now: number) {
     duplicates++;
     return false;
   });
-  const restore =
-    data.draft && !existing.draft
-      ? {
-          ...data.draft,
-          base: null,
-          duration: data.draft.duration === -1 ? 86400000 : data.draft.duration,
-        }
-      : null;
+  const restore = existing.draft ? null : data.draft;
   return { clips, duplicates, expired, restore };
 }
 

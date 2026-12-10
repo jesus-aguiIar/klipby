@@ -4,7 +4,7 @@ const errors: Record<string, string> = {
   backupSize: "El archivo supera el límite de 64 MiB. No se ha modificado el historial.",
   backupInvalid: "La contraseña no coincide o la copia está dañada. Tu historial sigue intacto.",
   backupIncomplete: "No se pudo verificar todo el historial. Revisa tus clips antes de continuar.",
-  weakBackup: "Usa al menos 14 caracteres y 6 distintos para la contraseña de la copia.",
+  weakBackup: "Usa una contraseña con al menos 14 caracteres y 6 distintos.",
   locked: "La bóveda está bloqueada. Vuelve a abrir Klipby.",
   unsaved:
     "Hay cambios sin sincronizar. Espera a que se guarden y resuelve los conflictos antes de activar la bóveda.",

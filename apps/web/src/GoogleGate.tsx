@@ -72,7 +72,7 @@ export function GoogleGate() {
             <button className="primary" onClick={() => void login()} disabled={busy}>
               {busy ? "Abriendo Google…" : "Continuar con Google"}
             </button>
-            <small>¿Quieres una contraseña adicional? Activa la bóveda en Ajustes.</small>
+            <small>Puedes proteger tu historial con una contraseña de Klipby desde Ajustes.</small>
             {error && <p role="alert">{error}</p>}
           </section>
         </main>

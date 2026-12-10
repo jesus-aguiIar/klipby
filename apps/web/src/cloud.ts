@@ -171,7 +171,7 @@ export class Cloud {
     if (this.binding === a)
       await setDoc(doc(root(a.owner), "devices", id), { epoch: a.epoch, at: serverTimestamp(), box });
   }
-  async start(full = false) {
+  async start() {
     if (this.stopped) return;
     this.detach();
     const n = this.generation;
@@ -244,7 +244,7 @@ export class Cloud {
                   error: status === "error" ? "No se pudieron sincronizar los clips." : undefined,
                 });
             });
-            void this.sync.start(full).catch(fail);
+            void this.sync.start().catch(fail);
             this.listeners.push(
               onSnapshot(
                 collection(ref, "devices"),

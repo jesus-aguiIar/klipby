@@ -60,6 +60,7 @@ export async function commitBrowser(
   ops: { op: p.Operation; createdAt: number }[],
   draftId?: string | null,
   restored?: SavedDraft,
+  expectedOperation?: string,
 ) {
   const tx = db.transaction(["state", "clips"], "readwrite", { durability: "strict" });
   const state = tx.objectStore("state"),
@@ -82,6 +83,7 @@ export async function commitBrowser(
       const { meta } = op;
       const prev = p.record.optional().parse(await clips.get(meta.clipId));
       if (
+        (expectedOperation !== undefined && prev?.meta.operationId !== expectedOperation) ||
         (prev?.meta.revision ?? 0) !== meta.baseRevision ||
         (prev && p.expired(prev.meta.expiresAt, Date.now()))
       )

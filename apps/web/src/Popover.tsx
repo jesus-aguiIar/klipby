@@ -9,13 +9,19 @@ export function Popover({
   children,
   close,
   className = "",
+  toggleId,
 }: {
   anchor: HTMLButtonElement;
   title: string;
   children: ReactNode;
   close: () => void;
   className?: string;
+  toggleId?: string;
 }) {
+  const nav = toggleId ? document.querySelector("nav") : null;
+  const bottom =
+    nav && getComputedStyle(nav).position === "fixed" ? nav.getBoundingClientRect().height : 0;
+  const padding = { top: 12, bottom: 12 + bottom, left: 12, right: 12 };
   const { refs, floatingStyles, isPositioned } = useFloating({
     elements: { reference: anchor },
     placement: "bottom-end",
@@ -24,10 +30,10 @@ export function Popover({
     whileElementsMounted: autoUpdate,
     middleware: [
       offset(7),
-      flip({ padding: 12 }),
-      shift({ padding: 12 }),
+      flip({ padding }),
+      shift({ padding }),
       size({
-        padding: 12,
+        padding,
         apply({ availableHeight, elements }) {
           elements.floating.style.maxHeight = `${Math.max(0, availableHeight)}px`;
         },
@@ -43,13 +49,32 @@ export function Popover({
       return;
     }
     const dismiss = () => latest.current();
+    // A toggle owns its own dismissal. Native light dismissal otherwise closes
+    // on pointerdown and the following click opens the same popup again.
+    const outside = (event: Event) => {
+      const path = event.composedPath();
+      if (!path.includes(node) && !path.includes(anchor)) dismiss();
+    };
+    const observe = toggleId
+      ? new IntersectionObserver(([entry]) => {
+          if (!entry.isIntersecting) dismiss();
+        })
+      : null;
+    observe?.observe(anchor);
+    if (toggleId) {
+      document.addEventListener("pointerdown", outside, true);
+      document.addEventListener("focusin", outside);
+    }
     node.showPopover();
     window.addEventListener("hashchange", dismiss);
     return () => {
+      observe?.disconnect();
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("focusin", outside);
       window.removeEventListener("hashchange", dismiss);
       if (node.matches(":popover-open")) node.hidePopover();
     };
-  }, [anchor, refs]);
+  }, [anchor, refs, toggleId]);
   useLayoutEffect(() => {
     if (!isPositioned) return;
     const node = refs.floating.current;
@@ -59,7 +84,8 @@ export function Popover({
   }, [isPositioned, refs]);
   return (
     <div
-      popover="auto"
+      id={toggleId}
+      popover={toggleId ? "manual" : "auto"}
       role="dialog"
       aria-modal="false"
       aria-label={title}

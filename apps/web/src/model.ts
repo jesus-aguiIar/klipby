@@ -9,7 +9,11 @@ export const durations = [
   { value: 604800000, label: "7 días" },
   { value: 0, label: "Sin caducidad" },
 ];
-export function newChange(draft: Draft, user: string, now: number): Change {
+export function newChange(
+  draft: Omit<Draft, "base"> & { base: Metadata | null },
+  user: string,
+  now: number,
+): Change {
   const { text, base, duration, favorite } = draft;
   return {
     kind: "put",

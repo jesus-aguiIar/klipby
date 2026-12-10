@@ -102,9 +102,12 @@ export function CreateVault({
         </>
       ) : (
         <>
-          <small>Paso 2 de 2 · Guarda esta clave fuera del navegador</small>
+          <small>Paso 2 de 2 · Guarda tu clave de recuperación</small>
           <code className="rescue">{code}</code>
-          <p>Guárdala ahora. La necesitarás si olvidas tu contraseña.</p>
+          <p>
+            Guárdala en un lugar seguro fuera de Klipby. Te permitirá abrir la bóveda si olvidas su
+            contraseña.
+          </p>
           <label>
             Último grupo de 8 caracteres
             <input {...secret} maxLength={8} value={check} onChange={(e) => setCheck(e.target.value)} />
@@ -187,8 +190,8 @@ export function Locked({ db, item, onOpen }: LockProps) {
         </div>
         <p>
           {recovery
-            ? "Usa la clave que guardaste al activar la bóveda y crea una contraseña nueva."
-            : "Desbloquea la bóveda para ver tus clips y sincronizarlos."}
+            ? "Introduce tu clave de recuperación y elige una contraseña para abrir Klipby en este navegador."
+            : "Escribe la contraseña de tu bóveda para ver tus clips en este navegador."}
         </p>
         {!recovery && item.quick && (
           <button className="primary w-full" disabled={busy} onClick={() => void enter(true)}>
@@ -351,7 +354,7 @@ export function Security({ sync }: { sync: Sync }) {
         <>
           <p>
             {configured
-              ? "Tu cuenta de Google permite leer tus clips. Activa la bóveda para cifrar todo el historial con una clave nueva protegida por contraseña."
+              ? "Tus clips ya se guardan cifrados. Hoy basta con entrar con Google para leerlos. Con la bóveda, también necesitarás una contraseña de Klipby para abrir tu historial en un equipo nuevo."
               : "Pide una contraseña al abrir Klipby en este dispositivo."}
           </p>
           {mode !== "create" ? (
@@ -361,7 +364,10 @@ export function Security({ sync }: { sync: Sync }) {
             </button>
           ) : (
             <>
-              <p>Mantén Klipby abierto. Los demás equipos te pedirán la contraseña.</p>
+              <p>
+                Deja Klipby abierto mientras vuelve a cifrar tus clips. Después abre la bóveda en cada
+                equipo.
+              </p>
               <CreateVault
                 submit={(p, c) => void protect(p, c)}
                 cancel={reset}
@@ -373,7 +379,10 @@ export function Security({ sync }: { sync: Sync }) {
         </>
       ) : (
         <>
-          <p>Se bloquea al cerrar o recargar. Puedes abrirla sin conexión.</p>
+          <p>
+            Al volver a abrir Klipby, desbloquea la bóveda para leer tus clips. Este navegador también
+            puede abrir su copia sin conexión.
+          </p>
           <div className="setting">
             <label htmlFor="idle">Bloquear tras inactividad</label>
             <Select
@@ -393,8 +402,8 @@ export function Security({ sync }: { sync: Sync }) {
           </div>
           {configured && (
             <small>
-              Si cambias la contraseña local, los equipos nuevos seguirán usando la contraseña original
-              de la bóveda.
+              Cambiar la contraseña aquí cambia el acceso a este navegador. En un equipo nuevo usarás tu
+              cuenta de Google y la contraseña original de la bóveda o tu clave de recuperación.
             </small>
           )}
           <h3>Desbloqueo rápido</h3>
@@ -417,7 +426,7 @@ export function Security({ sync }: { sync: Sync }) {
                 }}
               >
                 <KeyRound />
-                Cambiar contraseña local
+                Cambiar contraseña en este navegador
               </button>
               {(kind || v.quick) && (
                 <button
@@ -556,8 +565,8 @@ export function CloudUnlock({ sync, rotating }: { sync: Sync; rotating: boolean 
         <h1>{rotating ? "Termina de activar la bóveda" : "Abre tu bóveda"}</h1>
         <p>
           {recover
-            ? "Elige una contraseña para este dispositivo."
-            : "Usa la contraseña que creaste en Klipby."}
+            ? "Introduce tu clave de recuperación. Luego elige una contraseña para abrir Klipby en este navegador."
+            : "Has entrado con Google. Escribe la contraseña que elegiste al activar la bóveda para recuperar tus clips sincronizados."}
         </p>
         <form
           className="vault-fields"

@@ -212,17 +212,6 @@ button.choice[aria-expanded="true"] svg {
   }
 }
 
-.popover.clip-menu {
-  width: min(190px, 100vw - 24px);
-  padding: 6px;
-  gap: 2px;
-}
-.popover.clip-menu button {
-  justify-content: flex-start;
-  width: 100%;
-  gap: 10px;
-  min-height: 44px;
-}
 .popover.advanced {
   gap: 11px;
   align-items: stretch;

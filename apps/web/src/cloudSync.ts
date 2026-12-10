@@ -65,9 +65,9 @@ export class CloudSync {
     if (value.item.clipId !== id) throw Error();
     return value;
   }
-  async start(full = false) {
+  async start() {
     const key = `${this.prefix}cursor`;
-    const saved = full ? undefined : cursor.optional().parse(await this.db.get("state", key));
+    const saved = cursor.optional().parse(await this.db.get("state", key));
     if (this.signal.aborted) return;
     const q = saved ? query(this.clips, where("at", ">=", new Timestamp(...saved))) : this.clips;
     const processed = new Map<string, string>();

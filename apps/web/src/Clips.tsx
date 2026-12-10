@@ -2,12 +2,10 @@ import { type Clip, type Device, expired, textBytes } from "@klipby/protocol";
 import {
   ArrowUpDown,
   Check,
-  ChevronDown,
   ClipboardPaste,
   Clock3,
   Copy,
   CornerDownLeft,
-  Ellipsis,
   ExternalLink,
   Eye,
   EyeOff,
@@ -34,8 +32,10 @@ import {
   useState,
 } from "react";
 import { message } from "./api";
-import { ConfirmButton, ConfirmPopover } from "./Confirm";
+import { ConfirmButton } from "./Confirm";
+import { copyHint, modifier, pasteHint, touchInput } from "./input";
 import { clearHeld, type Draft, heldDraft, holdDraft, readDraft, writeDraft } from "./local";
+import { useMobileSearch } from "./mobileSearch";
 import {
   baseOf,
   type Card,
@@ -52,7 +52,6 @@ import { Select } from "./Select";
 import { Skeleton } from "./Skeleton";
 import type { Sync, View } from "./sync";
 
-const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 const dateFormat = new Intl.DateTimeFormat("es", {
   day: "numeric",
   month: "short",
@@ -108,12 +107,16 @@ export function CopyButton({ text, label = "Copiar" }: { text: string; label?: s
     <>
       <button
         ref={trigger}
-        className="soft"
+        className="soft copy-icon"
+        title={state === "copied" ? "Copiado" : label}
+        aria-label={state === "copied" ? "Copiado" : label}
         data-copied={state === "copied"}
         onClick={() => void copy()}
       >
         {state === "copied" ? <Check /> : <Copy />}
-        <span aria-live="polite">{state === "copied" ? "Copiado" : label}</span>
+        <span className="sr-only" aria-live="polite">
+          {state === "copied" ? "Copiado" : ""}
+        </span>
       </button>
       {state === "manual" && trigger.current && (
         <Popover
@@ -123,7 +126,7 @@ export function CopyButton({ text, label = "Copiar" }: { text: string; label?: s
           close={() => set("ready")}
         >
           <label>
-            Selecciona el texto y usa Copiar del sistema
+            {copyHint}
             <textarea {...privateText} readOnly value={text} />
           </label>
           <button
@@ -141,8 +144,15 @@ export function CopyButton({ text, label = "Copiar" }: { text: string; label?: s
   );
 }
 
-type EditRequest = { clip: Clip; anchor: HTMLButtonElement };
-function EditSheet({ children, close }: { children: ReactNode; close: () => void }) {
+function EditSheet({
+  children,
+  close,
+  reading = false,
+}: {
+  children: ReactNode;
+  close: () => void;
+  reading?: boolean;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const sheet = ref.current;
@@ -155,7 +165,7 @@ function EditSheet({ children, close }: { children: ReactNode; close: () => void
     };
     fit();
     sheet.showModal();
-    sheet.querySelector("textarea")?.focus({ preventScroll: true });
+
     viewport?.addEventListener("resize", fit);
     viewport?.addEventListener("scroll", fit);
     return () => {
@@ -164,11 +174,16 @@ function EditSheet({ children, close }: { children: ReactNode; close: () => void
       sheet.close();
     };
   }, []);
+  useLayoutEffect(() => {
+    ref.current
+      ?.querySelector<HTMLElement>(reading ? "#read-title" : "#edit-text")
+      ?.focus({ preventScroll: true });
+  }, [reading]);
   return (
     <dialog
       ref={ref}
-      className="edit-sheet"
-      aria-labelledby="edit-title"
+      className={reading ? "edit-sheet reader" : "edit-sheet"}
+      aria-labelledby={reading ? "read-title" : "edit-title"}
       onKeyDown={(e) => {
         // Escape dismisses the duration menu before the editor.
         if (e.key === "Escape" && e.currentTarget.querySelector('[aria-expanded="true"]'))
@@ -190,21 +205,51 @@ function EditSheet({ children, close }: { children: ReactNode; close: () => void
   );
 }
 
-function Composer({
-  active,
-  sync,
-  duration,
+function Reader({
+  clip,
+  mono,
   edit,
-  onEdit,
+  close,
 }: {
-  sync: Sync;
-  duration: number;
-  active: boolean;
-  edit: EditRequest | null;
-  onEdit: (c: EditRequest | null) => void;
+  clip: Clip;
+  mono: boolean;
+  edit: () => void;
+  close: () => void;
 }) {
-  const [paused, setPaused] = useState(false);
-  const original = useRef<Clip | null>(null);
+  const link = !clip.sensitive && isLink(clip.text);
+  return (
+    <section className="panel composer">
+      <div className="row edit-head">
+        <h2 id="read-title" tabIndex={-1}>
+          {link ? <Link2 /> : <FileText />} {link ? "Enlace" : "Clip"}
+        </h2>
+        <button aria-label="Cerrar lectura" onClick={close}>
+          <X />
+        </button>
+      </div>
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Scroll long clips with the keyboard. */}
+      <section className="read-scroll" tabIndex={0} aria-label="Contenido del clip">
+        <p className={mono ? "body mono" : "body"} dir="auto">
+          {clip.text}
+        </p>
+      </section>
+      <div className="row read-actions">
+        {link && (
+          <a className="link" href={clip.text} target="_blank" rel="noopener noreferrer">
+            <ExternalLink />
+            Abrir enlace
+          </a>
+        )}
+        <CopyButton text={clip.text} />
+        <button className="primary" onClick={edit}>
+          <PenLine /> Editar
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function Composer({ active, sync, duration }: { active: boolean; sync: Sync; duration: number }) {
   const blank: Draft = { text: "", favorite: false, duration, base: null };
   const [current, setDraft] = useState<Draft | null>(null);
   const draft = current ?? blank;
@@ -215,7 +260,6 @@ function Composer({
   const pending = useRef(false);
   const timer = useRef<number | undefined>(undefined);
   const deadline = useRef<number | undefined>(undefined);
-  const field = useRef<HTMLTextAreaElement>(null);
   const sequence = useRef(Promise.resolve()),
     version = useRef<string | null>(null);
   const changeNumber = useRef(0);
@@ -234,7 +278,7 @@ function Composer({
         version.current = await writeDraft(
           sync.db,
           sync.user.keys,
-          next?.text || next?.base ? next : null,
+          next?.text ? next : null,
           version.current,
         );
         if (ticket === changeNumber.current) {
@@ -326,81 +370,8 @@ function Composer({
     },
     [flush],
   );
-  const startEditing = useCallback(
-    (clip: Clip) => {
-      original.current = clip;
-      setPaused(false);
-      change({
-        text: clip.text,
-        favorite: clip.favorite,
-        duration: clip.sensitive ? sensitiveDuration : -1,
-        base: baseOf(clip),
-      });
-      onEdit(null);
-    },
-    [change, onEdit],
-  );
-  useEffect(() => {
-    if (edit && ready && !saving && !draft.text && !draft.base) startEditing(edit.clip);
-  }, [edit, ready, saving, draft.text, draft.base, startEditing]);
-  const editing = Boolean(draft.base);
-  useEffect(() => {
-    if (!active) {
-      setPaused(true);
-      onEdit(null);
-    }
-  }, [active, onEdit]);
-  const closeEdit = () => {
-    if (saving) return;
-    const prev = original.current;
-    if (
-      prev &&
-      draft.base?.operationId === prev.operationId &&
-      draft.text === prev.text &&
-      draft.favorite === prev.favorite &&
-      draft.duration === (prev.sensitive ? sensitiveDuration : -1)
-    ) {
-      change(null);
-      original.current = null;
-    } else setPaused(true);
-  };
-  const expiry = draft.base?.expiresAt;
-  const [, refreshExpiry] = useState(0);
-  const stale = draft.base && expired(draft.base.expiresAt, sync.now());
-  useEffect(() => {
-    if (!expiry || stale) return;
-    const timer = window.setTimeout(() => refreshExpiry((n) => n + 1), Math.max(0, expiry - sync.now()));
-    return () => window.clearTimeout(timer);
-  }, [expiry, stale, sync]);
-  useEffect(() => {
-    if (stale || editing) return;
-    const viewport = window.visualViewport;
-    const reveal = () => {
-      if (document.activeElement !== field.current || !viewport || !field.current) return;
-      const actions = field.current.closest("section")?.querySelector(".actions");
-      if (!actions) return;
-      const overflow =
-        actions.getBoundingClientRect().bottom - viewport.offsetTop - viewport.height + 12;
-      if (overflow > 0) window.scrollBy({ top: overflow });
-    };
-    const resize = new ResizeObserver(reveal);
-    if (field.current) resize.observe(field.current);
-    viewport?.addEventListener("resize", reveal);
-    return () => {
-      resize.disconnect();
-      viewport?.removeEventListener("resize", reveal);
-    };
-  }, [stale, editing]);
-  const bytes = useMemo(() => textBytes(draft.text), [draft.text]);
-  const valid =
-    ready &&
-    !saving &&
-    !stale &&
-    bytes <= 65536 &&
-    !!draft.text.trim() &&
-    !/[\uD800-\uDFFF]/u.test(draft.text);
   async function save(separate = false) {
-    if (!valid) return;
+    if (!ready || saving || !validText(draft.text)) return;
     setSaving(true);
     setHint("");
     try {
@@ -427,7 +398,6 @@ function Composer({
         location.reload();
         return;
       }
-      original.current = null;
       changeNumber.current++;
       failed.current = false;
       version.current = null;
@@ -441,171 +411,19 @@ function Composer({
       setSaving(false);
     }
   }
-  async function paste() {
-    const input = field.current;
-    if (!input) return;
-    try {
-      const ticket = changeNumber.current;
-      const text = await navigator.clipboard.readText();
-      if (ticket !== changeNumber.current || input.disabled || !input.isConnected) return;
-      input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
-      change({ ...draft, text: input.value });
-      input.focus();
-    } catch {
-      input.focus();
-      setHint("Usa Pegar del sistema o Ctrl/⌘ + V en el campo.");
-    }
-  }
-  const confirm =
-    edit && ready && !saving && (draft.text || draft.base) && active ? (
-      <ConfirmPopover
-        anchor={edit.anchor}
-        title="Sustituir borrador"
-        detail="Se descartará el texto que tienes en el editor para abrir este clip."
-        action="Sustituir borrador"
-        onAccept={() => startEditing(edit.clip)}
-        onCancel={() => onEdit(null)}
-      />
-    ) : null;
-  if (editing && (paused || !active))
-    return (
-      <div className="panel resume row">
-        <div>
-          <h2>Edición pendiente</h2>
-          <small>{hint || "Puedes continuar donde lo dejaste."}</small>
-        </div>
-        <div className="cluster">
-          <ConfirmButton
-            title="Descartar edición"
-            detail="Se borrará el borrador. El clip original seguirá en el historial."
-            action="Descartar"
-            onAccept={() => {
-              original.current = null;
-              change(null);
-            }}
-          >
-            Descartar
-          </ConfirmButton>
-          <button id="resume" className="primary" onClick={() => setPaused(false)}>
-            Continuar edición
-          </button>
-        </div>
-        {confirm}
-      </div>
-    );
-  const content = (
-    <section className="panel composer">
-      {confirm}
-      {editing && (
-        <div className="row edit-head">
-          <h2 id="edit-title">
-            <PenLine />
-            Editar clip
-          </h2>
-          <button
-            title="Cerrar edición"
-            aria-label="Cerrar edición"
-            disabled={saving}
-            onClick={closeEdit}
-          >
-            <X />
-          </button>
-        </div>
-      )}
-      {stale ? (
-        <div role="alert">
-          El original caducó. Puedes convertir tus cambios en un borrador nuevo.
-          <button onClick={() => change({ ...draft, base: null, duration })}>
-            Conservar como nuevo
-          </button>
-        </div>
-      ) : (
-        <textarea
-          {...privateText}
-          ref={field}
-          rows={2}
-          id="editor"
-          aria-keyshortcuts="Control+Enter Meta+Enter"
-          dir="auto"
-          aria-label="Texto del clip"
-          placeholder="Escribe o pega un texto…"
-          disabled={!ready || saving}
-          value={draft.text}
-          onBlur={() => void flush()}
-          onChange={(e) => {
-            const text = e.target.value;
-            const input = e.nativeEvent as InputEvent;
-            const bulk =
-              !input.isComposing &&
-              (input.inputType === "insertFromPaste" ||
-                input.inputType === "insertFromDrop" ||
-                Math.abs(text.length - draft.text.length) > 2);
-            change({ ...draft, text }, !bulk);
-          }}
-          onKeyDown={(e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              void save();
-            }
-          }}
-        />
-      )}
-      {draft.duration === sensitiveDuration && (
-        <small className="sensitive-note">
-          <EyeOff />
-          Oculto hasta 5 min. Si lo copias, queda en el portapapeles.
-        </small>
-      )}
-      <div className="row actions">
-        <div className="duration">
-          <Duration
-            disabled={saving || !ready || Boolean(stale)}
-            value={draft.duration}
-            keep={Boolean(draft.base)}
-            onChange={(n) => change({ ...draft, duration: n })}
-          />
-        </div>
-        <button
-          className="favorite"
-          disabled={!ready || saving || Boolean(stale)}
-          aria-label="Favorito al guardar"
-          title="Favorito al guardar"
-          aria-pressed={draft.favorite}
-          onClick={() => change({ ...draft, favorite: !draft.favorite })}
-        >
-          <Star fill={draft.favorite ? "currentColor" : "none"} />
-        </button>
-        <button
-          className="paste"
-          aria-label="Pegar"
-          title="Pegar"
-          disabled={!ready || saving || Boolean(stale)}
-          onClick={() => void paste()}
-        >
-          <ClipboardPaste />
-          <span>Pegar</span>
-        </button>
-        <button className="primary" aria-label="Guardar" disabled={!valid} onClick={() => void save()}>
-          {saving ? "Guardando…" : "Guardar"}
-          <kbd>
-            {modifier} <CornerDownLeft />
-          </kbd>
-        </button>
-      </div>
-      {!stale && draft.text && (
-        <small className="draft-meta" data-overflow={bytes > 65536}>
-          <span>{bytes > 65536 ? "Supera el máximo de 64 KiB" : "Borrador local"}</span>
-          <span>
-            {bytes < 1024
-              ? `${bytes} B`
-              : `${(bytes / 1024).toLocaleString("es", { maximumFractionDigits: 1 })} KiB`}{" "}
-            / 64 KiB
-          </span>
-        </small>
-      )}
-      {hint && <p role="alert">{hint}</p>}
+  return (
+    <ClipForm
+      value={draft}
+      ready={ready}
+      saving={saving}
+      hint={hint}
+      setHint={setHint}
+      change={change}
+      save={() => save()}
+      onBlur={() => void flush()}
+    >
       {collision && (
-        <button disabled={!valid} onClick={() => void save(true)}>
+        <button disabled={!ready || saving || !validText(draft.text)} onClick={() => void save(true)}>
           Guardar aparte con la duración predeterminada
         </button>
       )}
@@ -624,15 +442,350 @@ function Composer({
           Descartar borrador dañado
         </ConfirmButton>
       )}
+    </ClipForm>
+  );
+}
+
+type ClipFields = Pick<Draft, "text" | "favorite" | "duration">;
+function validText(text: string, bytes = textBytes(text)) {
+  return !!text.trim() && bytes <= 65536 && !/[\uD800-\uDFFF]/u.test(text);
+}
+
+function ClipForm<T extends ClipFields>({
+  value: draft,
+  ready,
+  saving,
+  hint,
+  setHint,
+  change: update,
+  save,
+  close,
+  onBlur,
+  saveLabel = "Guardar",
+  children,
+}: {
+  value: T;
+  ready: boolean;
+  saving: boolean;
+  hint: string;
+  setHint: (text: string) => void;
+  change: (value: T, typing?: boolean) => void;
+  save: () => Promise<void>;
+  close?: () => void;
+  onBlur?: () => void;
+  saveLabel?: string;
+  children?: ReactNode;
+}) {
+  const editing = !!close;
+  const field = useRef<HTMLTextAreaElement>(null);
+  const revision = useRef(0);
+  const change = (value: T, typing = false) => {
+    revision.current++;
+    update(value, typing);
+  };
+  const bytes = useMemo(() => textBytes(draft.text), [draft.text]);
+  const valid = ready && !saving && validText(draft.text, bytes);
+  useEffect(() => {
+    if (editing) return;
+    const viewport = window.visualViewport;
+    const reveal = () => {
+      if (document.activeElement !== field.current || !viewport || !field.current) return;
+      const actions = field.current.closest("section")?.querySelector(".actions");
+      if (!actions) return;
+      const overflow =
+        actions.getBoundingClientRect().bottom - viewport.offsetTop - viewport.height + 12;
+      if (overflow > 0) window.scrollBy({ top: overflow });
+    };
+    const resize = new ResizeObserver(reveal);
+    if (field.current) resize.observe(field.current);
+    viewport?.addEventListener("resize", reveal);
+    return () => {
+      resize.disconnect();
+      viewport?.removeEventListener("resize", reveal);
+    };
+  }, [editing]);
+  async function paste() {
+    const input = field.current;
+    if (!input) return;
+    const ticket = revision.current;
+    input.focus({ preventScroll: true });
+    try {
+      const text = await navigator.clipboard.readText();
+      if (ticket !== revision.current || input.disabled || !input.isConnected) return;
+      input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
+      change({ ...draft, text: input.value });
+      input.focus({ preventScroll: true });
+    } catch {
+      if (ticket === revision.current && input.isConnected && !input.disabled) setHint(pasteHint);
+    }
+  }
+  return (
+    <section className="panel composer">
+      {editing && (
+        <div className="row edit-head">
+          <h2 id="edit-title">
+            <PenLine /> Editar clip
+          </h2>
+          <button aria-label="Cerrar edición" title="Cerrar edición" disabled={saving} onClick={close}>
+            <X />
+          </button>
+        </div>
+      )}
+      <textarea
+        {...privateText}
+        ref={field}
+        rows={2}
+        id={editing ? "edit-text" : "editor"}
+        className="clip-text"
+        aria-keyshortcuts="Control+Enter Meta+Enter"
+        dir="auto"
+        aria-label="Texto del clip"
+        placeholder="Escribe o pega un texto…"
+        disabled={!ready || saving}
+        value={draft.text}
+        onBlur={onBlur}
+        onChange={(e) => {
+          const text = e.target.value;
+          const input = e.nativeEvent as InputEvent;
+          const bulk =
+            !input.isComposing &&
+            (input.inputType === "insertFromPaste" ||
+              input.inputType === "insertFromDrop" ||
+              Math.abs(text.length - draft.text.length) > 2);
+          change({ ...draft, text }, !bulk);
+        }}
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            void save();
+          }
+        }}
+      />
+      {draft.duration === sensitiveDuration && (
+        <small className="sensitive-note">
+          <EyeOff />
+          Oculto hasta 5 min. Si lo copias, queda en el portapapeles.
+        </small>
+      )}
+      <div className="row actions">
+        <div className="duration">
+          <Duration
+            disabled={saving || !ready}
+            value={draft.duration}
+            keep={editing}
+            onChange={(n) => change({ ...draft, duration: n })}
+          />
+        </div>
+        <button
+          className="favorite"
+          disabled={!ready || saving}
+          aria-label="Favorito al guardar"
+          title="Favorito al guardar"
+          aria-pressed={draft.favorite}
+          onClick={() => change({ ...draft, favorite: !draft.favorite })}
+        >
+          <Star fill={draft.favorite ? "currentColor" : "none"} />
+        </button>
+        <button
+          className="paste"
+          aria-label="Pegar"
+          title="Pegar"
+          disabled={!ready || saving}
+          onClick={() => void paste()}
+        >
+          <ClipboardPaste />
+          <span>Pegar</span>
+        </button>
+        <button className="primary" aria-label={saveLabel} disabled={!valid} onClick={() => void save()}>
+          {saving ? "Guardando…" : saveLabel}
+          {!touchInput && (
+            <kbd>
+              {modifier} <CornerDownLeft />
+            </kbd>
+          )}
+        </button>
+      </div>
+      <div
+        className="draft-fold"
+        data-open={!!draft.text && (!editing || bytes > 65536)}
+        aria-hidden={!draft.text || (editing && bytes <= 65536)}
+      >
+        <div>
+          <small className="draft-meta" data-overflow={bytes > 65536}>
+            <span>{bytes > 65536 ? "Supera el máximo de 64 KiB" : editing ? "" : "Borrador local"}</span>
+            <span>
+              {bytes < 1024
+                ? `${bytes} B`
+                : `${(bytes / 1024).toLocaleString("es", { maximumFractionDigits: 1 })} KiB`}{" "}
+              / 64 KiB
+            </span>
+          </small>
+        </div>
+      </div>
+      {hint &&
+        (hint === pasteHint ? (
+          <p className="paste-hint" role="status">
+            {hint}
+          </p>
+        ) : (
+          <p role="alert">{hint}</p>
+        ))}
+      {children}
     </section>
   );
-  return editing ? <EditSheet close={closeEdit}>{content}</EditSheet> : content;
+}
+
+type OpenClip = { clip: Clip; revealUntil: number };
+
+function ClipDialog({
+  opened,
+  current,
+  sync,
+  mono,
+  close,
+  now,
+  duration,
+}: {
+  opened: OpenClip;
+  current?: Clip;
+  sync: Sync;
+  mono: boolean;
+  close: () => void;
+  now: number;
+  duration: number;
+}) {
+  const { clip } = opened;
+  const [edit, setEdit] = useState<
+    ({ text: string } & Partial<Pick<ClipFields, "favorite" | "duration">>) | null
+  >(null);
+  const [saving, setSaving] = useState(false);
+  const [hint, setHint] = useState("");
+  const [revealUntil, setRevealUntil] = useState(opened.revealUntil);
+  // A sensitive edit stays in memory when its 15-second viewing window ends.
+  useEffect(() => {
+    if (!clip.sensitive || !revealUntil) return;
+    const hide = () => setRevealUntil(0);
+    const timer = window.setTimeout(hide, Math.max(0, revealUntil - Date.now()));
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [clip.sensitive, revealUntil]);
+  const masked = clip.sensitive && !revealUntil;
+  const dismissed =
+    (clip.sensitive && expired(clip.expiresAt, now)) ||
+    (!edit && (current?.operationId !== clip.operationId || masked));
+  useEffect(() => {
+    if (dismissed) close();
+  }, [dismissed, close]);
+
+  const initialDuration = clip.sensitive ? sensitiveDuration : -1;
+  // Merge independent changes, such as a favorite changed on another device.
+  // Keep both versions when the same field changed differently.
+  const currentDuration = current?.sensitive ? sensitiveDuration : -1;
+  const changedExpiry = current?.expiresAt !== clip.expiresAt || currentDuration !== initialDuration;
+  const textConflict = !!edit && !!current && current.text !== clip.text && edit.text !== current.text;
+  const copy = !current || textConflict || (changedExpiry && edit?.duration !== undefined);
+  const editable = edit && {
+    ...edit,
+    favorite: edit.favorite ?? current?.favorite ?? clip.favorite,
+    duration: edit.duration ?? (current ? currentDuration : initialDuration),
+  };
+  async function save() {
+    if (!editable || saving || !validText(editable.text)) return;
+    setSaving(true);
+    try {
+      const time = sync.now();
+      const original = current ?? clip;
+      const keepExpiry = copy && editable.duration === -1 && !expired(original.expiresAt, time);
+      const value = newChange(
+        {
+          ...editable,
+          duration: copy && editable.duration === -1 ? (keepExpiry ? 0 : duration) : editable.duration,
+          base: !copy && current ? baseOf(current) : null,
+        },
+        sync.user.keys.identity.id,
+        time,
+      );
+      if (keepExpiry) value.expiresAt = original.expiresAt;
+      if (copy && original.sensitive && value.sensitive && original.expiresAt && value.expiresAt) {
+        value.expiresAt = Math.min(original.expiresAt, value.expiresAt);
+      }
+      await sync.save([value], copy ? undefined : { expectedOperation: current?.operationId });
+      close();
+    } catch (e) {
+      sync.sync();
+      setHint(message(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+  if (dismissed) return null;
+  const closeEdit = () => {
+    if (!saving) close();
+  };
+  return (
+    <EditSheet reading={!edit} close={closeEdit}>
+      {edit && masked ? (
+        <section className="panel composer">
+          <div className="row edit-head">
+            <h2 id="edit-title">Edición oculta</h2>
+            <button aria-label="Cerrar edición" onClick={closeEdit}>
+              <X />
+            </button>
+          </div>
+          <button className="soft" onClick={() => setRevealUntil(Date.now() + 15000)}>
+            Mostrar edición 15 s
+          </button>
+        </section>
+      ) : edit && editable ? (
+        <ClipForm
+          value={editable}
+          ready
+          saving={saving}
+          hint={hint}
+          setHint={setHint}
+          change={(value) => {
+            setEdit({
+              text: value.text,
+              favorite: value.favorite !== editable.favorite ? value.favorite : edit.favorite,
+              duration: value.duration !== editable.duration ? value.duration : edit.duration,
+            });
+            setHint("");
+          }}
+          save={save}
+          saveLabel={copy ? "Guardar copia" : "Guardar"}
+          close={closeEdit}
+        >
+          {copy && (
+            <small role="status">
+              {current
+                ? "El clip cambió en otro equipo. Guarda tu edición como copia para conservar ambas versiones."
+                : "El original se eliminó o caducó. Puedes guardar tu edición como un clip nuevo."}
+            </small>
+          )}
+        </ClipForm>
+      ) : (
+        <Reader
+          clip={clip}
+          mono={mono}
+          close={close}
+          edit={() =>
+            setEdit({
+              text: clip.text,
+            })
+          }
+        />
+      )}
+    </EditSheet>
+  );
 }
 function ClipCard({
   card,
   devices,
   sync,
-  onEdit,
+  onRead,
   mono,
   selection,
   toggle,
@@ -642,21 +795,21 @@ function ClipCard({
   card: Card;
   devices: Device[];
   sync: Sync;
-  onEdit: (c: EditRequest) => void;
+  onRead: (opened: OpenClip) => void;
   mono: boolean;
   selection: Set<string> | null;
   toggle: (id: string) => void;
   onRemove: (anchor: HTMLButtonElement) => void;
   run: Run;
 }) {
-  const [menu, setMenu] = useState<HTMLButtonElement | null>(null);
-  const [expanded, expand] = useState(false);
   const { clip, createdAt } = card;
   const long = clip.text.length > 420 || clip.text.split("\n").length > 6;
-  const [revealed, reveal] = useState(false);
+  const [revealed, reveal] = useState(0);
   useEffect(() => {
     if (!revealed) return;
-    const hide = () => reveal(false);
+    const hide = () => {
+      reveal(0);
+    };
     const timer = setTimeout(hide, 15000);
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("hashchange", hide);
@@ -669,8 +822,7 @@ function ClipCard({
   const hidden = clip.sensitive && !revealed;
   const link = !clip.sensitive && isLink(clip.text);
   const checked = selection?.has(clip.operationId);
-  const preview =
-    long && !expanded ? `${clip.text.slice(0, 420).split("\n").slice(0, 6).join("\n")}…` : clip.text;
+  const preview = long ? `${clip.text.slice(0, 420).split("\n").slice(0, 6).join("\n")}…` : clip.text;
   const source =
     devices.find((d) => d.id === clip.creator)?.name ??
     sync.view().direct?.peers.find((p) => p.id === clip.creator)?.name ??
@@ -696,21 +848,21 @@ function ClipCard({
           <FileText />
         )}
       </div>
-      <div className="clip-content" data-expanded={expanded}>
+      <div className="clip-content">
         <p id={clip.operationId} className={mono ? "body mono" : "body"} dir="auto">
-          {hidden ? (
-            "Clip sensible"
-          ) : link ? (
-            <a href={clip.text} target="_blank" rel="noopener noreferrer" title="Abrir enlace">
-              {preview}
-              <ExternalLink />
-            </a>
-          ) : (
-            preview
-          )}
+          {hidden ? "Clip sensible" : preview}
         </p>
-        {clip.sensitive && (
-          <button className="link reveal" onClick={() => reveal(!revealed)}>
+        {!selection && !hidden && (
+          <button
+            className="open-clip"
+            aria-label="Abrir clip"
+            aria-describedby={clip.operationId}
+            aria-haspopup="dialog"
+            onClick={() => onRead({ clip, revealUntil: revealed })}
+          />
+        )}
+        {!selection && clip.sensitive && (
+          <button className="link reveal" onClick={() => reveal(revealed ? 0 : Date.now() + 15000)}>
             {revealed ? (
               <>
                 <EyeOff />
@@ -722,12 +874,6 @@ function ClipCard({
                 Mostrar 15 s
               </>
             )}
-          </button>
-        )}
-        {!hidden && long && (
-          <button className="link expand" aria-expanded={expanded} onClick={() => expand(!expanded)}>
-            {expanded ? "Ver menos" : "Ver completo"}
-            <ChevronDown />
           </button>
         )}
       </div>
@@ -746,59 +892,30 @@ function ClipCard({
           <When time={clip.expiresAt} />
         </span>
       </div>
-      <div className="clip-actions">
-        <button
-          title={clip.favorite ? "Quitar de favoritos" : "Marcar favorito"}
-          aria-label={clip.favorite ? "Quitar de favoritos" : "Marcar favorito"}
-          aria-pressed={clip.favorite}
-          className="favorite"
-          onClick={() => run(() => sync.save([modify(clip, sync.now(), "favorite")]))}
-        >
-          <Star fill={clip.favorite ? "currentColor" : "none"} />
-        </button>
-
-        <CopyButton text={clip.text} />
-        <button
-          aria-label="Opciones del clip"
-          title="Opciones del clip"
-          aria-haspopup="dialog"
-          aria-expanded={!!menu}
-          onClick={(e) => setMenu(menu ? null : e.currentTarget)}
-        >
-          <Ellipsis />
-        </button>
-        {menu && (
-          <Popover
-            anchor={menu}
-            title="Opciones del clip"
-            className="clip-menu"
-            close={() => setMenu(null)}
+      {!selection && (
+        <div className="clip-actions">
+          <button
+            title={clip.favorite ? "Quitar de favoritos" : "Marcar favorito"}
+            aria-label={clip.favorite ? "Quitar de favoritos" : "Marcar favorito"}
+            aria-pressed={clip.favorite}
+            className="favorite"
+            onClick={() => run(() => sync.save([modify(clip, sync.now(), "favorite")]))}
           >
-            <button
-              aria-haspopup="dialog"
-              onClick={() => {
-                setMenu(null);
-                menu.focus({ preventScroll: true });
-                onEdit({ clip, anchor: menu });
-              }}
-            >
-              <PenLine />
-              Editar
-            </button>
-            <button
-              className="danger"
-              aria-haspopup="dialog"
-              onClick={() => {
-                setMenu(null);
-                onRemove(menu);
-              }}
-            >
-              <Trash2 />
-              Eliminar
-            </button>
-          </Popover>
-        )}
-      </div>
+            <Star fill={clip.favorite ? "currentColor" : "none"} />
+          </button>
+
+          <CopyButton text={clip.text} />
+          <button
+            className="delete-clip"
+            aria-label="Eliminar clip"
+            title="Eliminar clip"
+            aria-haspopup="dialog"
+            onClick={(e) => onRemove(e.currentTarget)}
+          >
+            <Trash2 />
+          </button>
+        </div>
+      )}
     </article>
   );
 }
@@ -833,7 +950,8 @@ export function Clips({
     [origin, setOrigin] = useState("");
 
   const [limit, setLimit] = useState(30);
-  const [edit, setEdit] = useState<EditRequest | null>(null);
+  const [opened, setOpened] = useState<OpenClip | null>(null);
+  const closeReader = useCallback(() => setOpened(null), []);
   const [links, setLinks] = useState(false);
   const [order, setOrder] = useState<Order>("recent");
   const [more, setMore] = useState<HTMLButtonElement | null>(null);
@@ -841,17 +959,24 @@ export function Clips({
   const [removal, setRemoval] = useState<Removal | null>(null);
   const closeDialog = useCallback(() => setRemoval(null), []);
   const search = useRef<HTMLInputElement>(null);
+  useMobileSearch(search, active);
   useEffect(() => {
     if (!active) {
+      setOpened(null);
+      setSelection(null);
       setRemoval(null);
       setMore(null);
     }
   }, [active]);
   const devices = view.info?.devices ?? [];
-  const all = view.cards.filter((c) => !expired(c.clip.expiresAt, now));
+  const hasClips = view.cards.some((c) => !expired(c.clip.expiresAt, now));
   const cards = filterCards(view.cards, query, favorites, origin, now, links, order);
   const visible = cards.slice(0, limit);
-  const selected = selection ? visible.filter((c) => selection.has(c.clip.operationId)) : [];
+  const current = opened
+    ? view.cards.find(({ clip }) => clip.clipId === opened.clip.clipId && !expired(clip.expiresAt, now))
+        ?.clip
+    : undefined;
+  const selected = selection ? cards.filter((c) => selection.has(c.clip.operationId)) : [];
   const extra = Number(links) + Number(Boolean(origin)) + Number(order !== "recent");
   const filtered = Boolean(query || favorites || origin || links);
   const loading =
@@ -900,7 +1025,7 @@ export function Clips({
       }
       if (e.key === "n") {
         e.preventDefault();
-        document.querySelector<HTMLElement>("#editor, #resume")?.focus();
+        document.querySelector<HTMLElement>("#editor")?.focus();
       }
       if (e.key === "Escape") setSelection(null);
     };
@@ -909,10 +1034,22 @@ export function Clips({
   }, [shortcutsEnabled]);
   return (
     <div className="stack clips">
-      <Composer active={active} sync={sync} duration={duration} edit={edit} onEdit={setEdit} />
+      <Composer active={active} sync={sync} duration={duration} />
+      {active && opened && (
+        <ClipDialog
+          key={opened.clip.clipId}
+          opened={opened}
+          current={current}
+          now={now}
+          duration={duration}
+          sync={sync}
+          mono={mono}
+          close={closeReader}
+        />
+      )}
       <div className="history">
         <h2>Historial {!loading && <span aria-live="polite">{cards.length}</span>}</h2>
-        {(all.length > 0 || selection) && (
+        {(hasClips || selection) && (
           <div className="history-actions">
             <button
               className="select-mode"
@@ -959,7 +1096,7 @@ export function Clips({
                 <X />
               </button>
             ) : (
-              shortcutsEnabled && <kbd>/</kbd>
+              shortcutsEnabled && !touchInput && <kbd>/</kbd>
             )}
           </div>
           <button
@@ -978,6 +1115,7 @@ export function Clips({
             aria-label="Filtros"
             title="Filtros"
             aria-haspopup="dialog"
+            aria-controls={more ? "clip-filters" : undefined}
             aria-expanded={!!more}
             data-active={extra > 0 || !!more}
             onClick={(e) => setMore(more ? null : e.currentTarget)}
@@ -988,7 +1126,13 @@ export function Clips({
           </button>
         </div>
         {more && active && (
-          <Popover anchor={more} className="advanced" title="Filtros" close={() => setMore(null)}>
+          <Popover
+            toggleId="clip-filters"
+            anchor={more}
+            className="advanced"
+            title="Filtros"
+            close={() => setMore(null)}
+          >
             <h2>Filtros</h2>
             {view.direct?.active && (
               <Select
@@ -1050,101 +1194,110 @@ export function Clips({
         )}
       </div>
       {selection && (
-        <div className="panel selection row">
+        <fieldset className="panel selection row" aria-label="Acciones de selección">
           <label className="cluster">
             <input
               type="checkbox"
-              aria-label="Seleccionar visibles"
-              checked={visible.length > 0 && selected.length === visible.length}
+              aria-label="Seleccionar todos los resultados"
+              checked={cards.length > 0 && selected.length === cards.length}
               onChange={(e) =>
-                setSelection(new Set(e.target.checked ? visible.map((c) => c.clip.operationId) : []))
+                setSelection(new Set(e.target.checked ? cards.map((c) => c.clip.operationId) : []))
               }
             />
-            {selected.length} de {visible.length} <span>visibles</span>
+            <span aria-live="polite">
+              {selected.length} de {cards.length}
+            </span>
           </label>
-          {!selected.length && !filtered && all.length > 0 && (
+          <div className="cluster">
+            {selected.length && !selected.some((c) => c.clip.sensitive) ? (
+              <CopyButton
+                key={selected.map((c) => c.clip.operationId).join(",")}
+                label="Copiar selección"
+                text={selected.map((c) => c.clip.text).join("\n")}
+              />
+            ) : (
+              <button
+                aria-label="Copiar selección"
+                title={
+                  selected.length
+                    ? "Copia los clips sensibles por separado"
+                    : "Selecciona clips para copiar"
+                }
+                disabled
+              >
+                <Copy />
+              </button>
+            )}
             <button
               className="danger"
-              aria-label="Vaciar historial"
-              title="Vaciar historial"
+              disabled={!selected.length}
+              aria-label="Eliminar selección"
+              title="Eliminar selección"
               aria-haspopup="dialog"
-              onClick={(e) => setRemoval({ anchor: e.currentTarget, cards: all, scope: "history" })}
+              onClick={(e) =>
+                setRemoval({ anchor: e.currentTarget, cards: selected, scope: "selection" })
+              }
             >
-              <Trash2 /> Vaciar historial
+              <Trash2 />
             </button>
-          )}
-          {selected.length > 0 && (
-            <div className="cluster">
-              {selected.some((c) => c.clip.sensitive) ? (
-                <small>Copia los clips sensibles uno a uno.</small>
-              ) : (
-                <CopyButton
-                  key={selected.map((c) => c.clip.operationId).join(",")}
-                  label="Copiar selección"
-                  text={selected.map((c) => c.clip.text).join("\n")}
-                />
-              )}
-              <button
-                className="danger"
-                aria-label="Eliminar selección"
-                title="Eliminar selección"
-                aria-haspopup="dialog"
-                onClick={(e) =>
-                  setRemoval({ anchor: e.currentTarget, cards: selected, scope: "selection" })
-                }
-              >
-                <Trash2 />
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-      {visible.length > 0 && (
-        <div className="clip-list">
-          {visible.map((card) => (
-            <ClipCard
-              key={card.clip.operationId}
-              {...{ card, devices, sync, mono, run, selection, toggle }}
-              onEdit={setEdit}
-              onRemove={(anchor) => setRemoval({ anchor, cards: [card], scope: "single" })}
-            />
-          ))}
-        </div>
-      )}
-      {cards.length > limit && (
-        <button className="soft" onClick={() => setLimit(limit + 30)}>
-          Ver más clips
-        </button>
-      )}
-      {loading && <Skeleton label="Cargando historial" />}
-      {!loading && !cards.length && (
-        <div className="empty">
-          <div className="empty-art" aria-hidden="true">
-            <span />
-            <span />
-            <span>{filtered ? <Search /> : <FileText />}</span>
-          </div>
-          <h3>{filtered ? "No hay coincidencias" : "Aún no hay clips"}</h3>
-          <p>
-            {filtered
-              ? "Prueba con otro texto o cambia los filtros."
-              : "Guarda tu primer texto para copiarlo desde tus dispositivos."}
-          </p>
-          {filtered ? (
-            <button className="link" onClick={clear}>
-              Limpiar filtros
-            </button>
-          ) : (
             <button
-              className="link"
-              onClick={() => document.querySelector<HTMLElement>("#editor, #resume")?.focus()}
+              aria-label="Cerrar selección"
+              title="Cerrar selección"
+              onClick={() => setSelection(null)}
             >
-              <Plus />
-              Escribir un clip
+              <X />
             </button>
-          )}
-        </div>
+          </div>
+        </fieldset>
       )}
+      <div className="stack results">
+        {visible.length > 0 && (
+          <div className="clip-list">
+            {visible.map((card) => (
+              <ClipCard
+                key={card.clip.operationId}
+                {...{ card, devices, sync, mono, run, selection, toggle }}
+                onRead={setOpened}
+                onRemove={(anchor) => setRemoval({ anchor, cards: [card], scope: "single" })}
+              />
+            ))}
+          </div>
+        )}
+        {cards.length > limit && (
+          <button className="soft" onClick={() => setLimit(limit + 30)}>
+            Ver más clips
+          </button>
+        )}
+        {loading && <Skeleton label="Cargando historial" />}
+        {!loading && !cards.length && (
+          <div className="empty">
+            <div className="empty-art" aria-hidden="true">
+              <span />
+              <span />
+              <span>{filtered ? <Search /> : <FileText />}</span>
+            </div>
+            <h3>{filtered ? "No hay coincidencias" : "Aún no hay clips"}</h3>
+            <p>
+              {filtered
+                ? "Prueba con otro texto o cambia los filtros."
+                : "Guarda tu primer texto para copiarlo desde tus dispositivos."}
+            </p>
+            {filtered ? (
+              <button className="link" onClick={clear}>
+                Limpiar filtros
+              </button>
+            ) : (
+              <button
+                className="link"
+                onClick={() => document.querySelector<HTMLElement>("#editor")?.focus()}
+              >
+                <Plus />
+                Escribir un clip
+              </button>
+            )}
+          </div>
+        )}
+      </div>
       {removal && active && (
         <RemovePopover
           {...removal}
@@ -1161,7 +1314,7 @@ export function Clips({
   );
 }
 
-type Removal = { anchor: HTMLButtonElement; cards: Card[]; scope: "history" | "single" | "selection" };
+type Removal = { anchor: HTMLButtonElement; cards: Card[]; scope: "single" | "selection" };
 function RemovePopover({
   anchor,
   cards,
@@ -1169,20 +1322,15 @@ function RemovePopover({
   close,
   remove,
 }: Removal & { close: () => void; remove: (targets: Card[]) => void }) {
-  const [keep, setKeep] = useState(scope === "history");
+  const [keep, setKeep] = useState(false);
   const targets = keep ? cards.filter((c) => !c.clip.favorite) : cards;
-  const title =
-    scope === "single"
-      ? "Eliminar clip"
-      : scope === "selection"
-        ? "Eliminar selección"
-        : "Vaciar historial";
+  const title = scope === "single" ? "Eliminar clip" : "Eliminar selección";
   return (
     <Popover anchor={anchor} title={title} close={close} className="confirmation">
       <h2>{title}</h2>
       <p>
-        Si sincronizas este historial, el borrado se aplicará a los dispositivos vinculados. Esta acción
-        no se puede deshacer.
+        {scope === "single" ? "Se borrará de tus dispositivos." : "Se borrarán de tus dispositivos."}{" "}
+        Esta acción no se puede deshacer.
       </p>
       {scope !== "single" && cards.some((c) => c.clip.favorite) && (
         <label className="check">

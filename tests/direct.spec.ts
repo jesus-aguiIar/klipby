@@ -56,12 +56,29 @@ test("Google sincroniza en ambos sentidos sin recargar y separa cuentas", async 
     await expect(page.getByText("desde el móvil")).toBeVisible({ timeout: 12000 });
     await save(page, "respuesta inmediata");
     await expect(mobile.getByText("respuesta inmediata")).toBeVisible({ timeout: 12000 });
+    // A manual refresh must reuse the active listener instead of decrypting the first clip again.
+    await mobile.evaluate(() => {
+      const decrypt = crypto.subtle.decrypt.bind(crypto.subtle);
+      crypto.subtle.decrypt = async (...args) => {
+        const bytes = await decrypt(...args);
+        const aad = (args[0] as AesGcmParams).additionalData;
+        if (
+          aad &&
+          new TextDecoder().decode(aad).includes('"klipby.firebase"') &&
+          new TextDecoder().decode(bytes).includes("desde el ordenador")
+        ) {
+          document.documentElement.dataset.reread = "true";
+        }
+        return bytes;
+      };
+    });
     const refresh = btn(mobile, "Sincronizar");
     const position = await refresh.boundingBox();
     await refresh.click();
     await expect(refresh).toHaveAttribute("aria-busy", "true");
     expect(await refresh.boundingBox()).toEqual(position);
     await expect(mobile.locator(".sync-info").getByText("Al día")).toBeVisible({ timeout: 12000 });
+    expect(await mobile.locator("html").getAttribute("data-reread")).toBeNull();
     await mobile.context().setOffline(true);
     await save(mobile, "sin conexión");
     await mobile.context().setOffline(false);
@@ -84,6 +101,68 @@ test("Google sincroniza en ambos sentidos sin recargar y separa cuentas", async 
     server.close();
   }
 });
+test("la edición conserva el texto ante favoritos, cambios y borrados de otro dispositivo", async ({
+  page,
+  browser,
+}) => {
+  const { server, url } = await serveEmulator();
+  const other = await browser.newPage();
+  const account = crypto.randomUUID();
+  const card = (p: Page, value: string) =>
+    p.getByRole("article").filter({ has: p.getByText(value, { exact: true }) });
+  const edit = async (p: Page, value: string) => {
+    await card(p, value).getByRole("button", { name: "Abrir clip" }).click();
+    await btn(p, "Editar").click();
+    return p.getByRole("dialog");
+  };
+  try {
+    await login(page, url, account);
+    await save(page, "Original");
+    await login(other, url, account);
+    const dialog = await edit(page, "Original");
+    const input = dialog.getByRole("textbox", { name: "Texto del clip" });
+    await input.fill("Editado aquí");
+    await card(other, "Original").getByRole("button", { name: "Marcar favorito" }).click();
+    await expect(dialog.getByRole("button", { name: "Favorito al guardar" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(input).toHaveValue("Editado aquí");
+    await dialog.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(
+      card(other, "Editado aquí").getByRole("button", { name: "Quitar de favoritos" }),
+    ).toBeVisible();
+
+    await edit(page, "Editado aquí");
+    await input.fill("Versión A");
+    const remote = await edit(other, "Editado aquí");
+    await remote.getByRole("textbox").fill("Versión B");
+    await remote.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "Guardar copia" })).toBeVisible();
+    await expect(input).toHaveValue("Versión A");
+    await dialog.getByRole("button", { name: "Guardar copia" }).click();
+    await expect(card(other, "Versión A")).toBeVisible();
+    await expect(card(other, "Versión B")).toBeVisible();
+
+    await edit(page, "Versión A");
+    await input.fill("Conservar mi edición");
+    await card(other, "Versión A").getByRole("button", { name: "Eliminar clip" }).click();
+    await other
+      .getByRole("dialog")
+      .getByRole("button", { name: "Eliminar 1 clip", exact: true })
+      .click();
+    await expect(dialog.getByText(/El original se eliminó/)).toBeVisible();
+    await expect(input).toHaveValue("Conservar mi edición");
+    await dialog.getByRole("button", { name: "Guardar copia" }).click();
+    await expect(card(other, "Conservar mi edición")).toBeVisible();
+    await expect(card(other, "Versión A")).toHaveCount(0);
+  } finally {
+    await other.close();
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
 test("rotación completa, desbloqueo en otro equipo y vuelta a sincronizar", async ({
   page,
   browser,

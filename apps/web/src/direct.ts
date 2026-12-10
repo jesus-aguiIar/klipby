@@ -70,7 +70,10 @@ export class Direct {
     this.client = undefined;
     this.view = initial;
   }
-  retry = () => this.client?.start(true);
+  retry = () => {
+    if (this.view.status === "online" || this.view.status === "syncing") return this.push();
+    return this.client?.start();
+  };
   rename = () =>
     this.client?.rename().catch(() => this.update({ error: "No se pudo actualizar el nombre." }));
   push = () => this.client?.push();

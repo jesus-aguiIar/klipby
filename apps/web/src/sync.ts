@@ -223,7 +223,10 @@ export class Sync {
   sync = () => {
     void this.refresh().catch((e) => this.update({ error: message(e) }));
   };
-  async save(values: Change[], options?: { draftId?: string | null; restore?: Draft }) {
+  async save(
+    values: Change[],
+    options?: { draftId?: string | null; restore?: Draft; expectedOperation?: string },
+  ) {
     if (values.some((v) => p.expired(v.expiresAt, this.now()))) throw new ApiError("expired");
     const restored = options?.restore
       ? {
@@ -243,7 +246,7 @@ export class Sync {
     for (const value of values)
       ops.push({ op: await this.prepare(change.parse(value), info), createdAt: value.savedAt });
     if (this.stopped) throw new ApiError("locked");
-    await commitBrowser(this.db, this.user, ops, options?.draftId, restored);
+    await commitBrowser(this.db, this.user, ops, options?.draftId, restored, options?.expectedOperation);
     this.direct.push();
     if (restored && options?.restore) this.restoredDraft(options.restore, restored.id);
     if (!this.stopped) this.channel.postMessage("changes");
