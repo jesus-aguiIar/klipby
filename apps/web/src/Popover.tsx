@@ -1,5 +1,6 @@
 import { autoUpdate, flip, offset, shift, size, useFloating } from "@floating-ui/react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { onNavigation } from "./navigation";
 
 // Native light dismissal keeps the page interactive. Floating UI accounts for
 // the visual viewport (including the on-screen keyboard) and edge collisions.
@@ -66,12 +67,12 @@ export function Popover({
       document.addEventListener("focusin", outside);
     }
     node.showPopover();
-    window.addEventListener("hashchange", dismiss);
+    const unsubscribe = onNavigation(dismiss);
     return () => {
       observe?.disconnect();
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("focusin", outside);
-      window.removeEventListener("hashchange", dismiss);
+      unsubscribe();
       if (node.matches(":popover-open")) node.hidePopover();
     };
   }, [anchor, refs, toggleId]);

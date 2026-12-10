@@ -2,6 +2,7 @@ import { Check, CloudOff, RefreshCw, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Direct, DirectView } from "./direct";
 import { t } from "./i18n";
+import { PageLink } from "./navigation";
 
 export function SyncControl({
   direct,
@@ -72,8 +73,8 @@ export function SyncControl({
       className="sync-control"
       data-state={error ? "error" : disconnected ? "offline" : busy ? "busy" : other ? "other" : "ready"}
     >
-      <a
-        href="#devices"
+      <PageLink
+        page="devices"
         className="sync-info"
         title={name}
         aria-label={t("Ver dispositivos · {name}", { name: name ?? t("Este equipo") })}
@@ -89,7 +90,7 @@ export function SyncControl({
             </>
           )}
         </span>
-      </a>
+      </PageLink>
       <button
         type="button"
         className="sync-refresh"

@@ -24,6 +24,8 @@ El archivo contiene los clips vigentes disponibles en el dispositivo, favoritos,
 
 Desde la raíz ejecuta `npm ci` y `npm run build`. Publica **apps/web/dist** con sus cabeceras y archivos de caché en el mismo dominio HTTPS. Para el despliegue desde Git, `netlify.toml` selecciona `npm run build:static` y **apps/web/static/dist**. Configura las tres variables públicas de [.env.example](.env.example) en Netlify antes de compilar y publica [las reglas de Firestore](firestore.rules) en el proyecto de Klipby. Cuando aparezca una versión nueva pulsa **Actualizar ahora**. Solo se recarga la pestaña que confirmó el cambio. Si todavía ves el aviso sin botón, guarda la edición, cierra todas las pestañas de Klipby y la app instalada y vuelve a abrirla. Conserva los datos del sitio.
 
+Puedes abrir directamente `/clips`, `/devices`, `/settings` o `/help`. El build incluye las reglas de Netlify en `_redirects`. La PWA también abre estas rutas sin conexión una vez que ha guardado la aplicación en caché.
+
 Conserva un dominio HTTPS estable. Si vienes de localhost, exporta una copia cifrada antes de cambiar de dirección e impórtala en la nueva. Las bases de clips y borradores se conservan en su origen.
 
 **Privacidad.** Usa un perfil exclusivo sin extensiones con acceso a Klipby. Activa la bóveda en cada dispositivo para proteger las claves locales frente a una copia del perfil. Mientras esté abierta, el texto sigue expuesto a software con permisos. [Qué protege el cifrado y cómo actuar ante un robo](docs/seguridad.md#qué-ocurre-si-alguien-se-lleva-los-datos).

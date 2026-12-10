@@ -48,6 +48,7 @@ import {
   type Order,
   sensitiveDuration,
 } from "./model";
+import { onNavigation } from "./navigation";
 import { Popover } from "./Popover";
 import { Select } from "./Select";
 import { Skeleton } from "./Skeleton";
@@ -829,11 +830,11 @@ function ClipCard({
     };
     const timer = setTimeout(hide, 15000);
     document.addEventListener("visibilitychange", hide);
-    window.addEventListener("hashchange", hide);
+    const unsubscribe = onNavigation(hide);
     return () => {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", hide);
-      window.removeEventListener("hashchange", hide);
+      unsubscribe();
     };
   }, [revealed]);
   const hidden = clip.sensitive && !revealed;

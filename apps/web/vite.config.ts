@@ -4,6 +4,7 @@ import { join, relative, resolve } from "node:path";
 import tailwind from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
+import { pagePaths } from "./routes.ts";
 export default defineConfig(({ mode }) => {
   const demo = mode === "emulator";
   const env = loadEnv(mode, "../..", "VITE_FIREBASE_");
@@ -55,10 +56,21 @@ export default defineConfig(({ mode }) => {
         },
         closeBundle() {
           const files = readdirSync(outDir, { recursive: true, withFileTypes: true })
-            .filter((f) => f.isFile() && f.name !== "sw.js" && f.name !== "_headers")
+            .filter(
+              (f) =>
+                f.isFile() && f.name !== "sw.js" && f.name !== "_headers" && f.name !== "_redirects",
+            )
             .map((f) => `/${relative(outDir, join(f.parentPath, f.name)).replaceAll("\\", "/")}`);
           writeFileSync(join(outDir, "_headers"), headers);
-          const worker = readFileSync("worker.js", "utf8");
+          const paths = Object.values(pagePaths);
+          writeFileSync(
+            join(outDir, "_redirects"),
+            paths.map((path) => `${path} /index.html 200\n`).join(""),
+          );
+          const worker = readFileSync("worker.js", "utf8").replace(
+            "__PAGE_PATHS__",
+            JSON.stringify(paths),
+          );
           const hash = createHash("sha256").update(worker);
           for (const path of files) hash.update(path).update(readFileSync(`${outDir}${path}`));
           writeFileSync(

@@ -15,6 +15,7 @@ import {
 import { Check, ChevronDown, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { onNavigation } from "./navigation";
 
 type Choice<T> = { value: T; label: string; lang?: string };
 type Props<T> = {
@@ -74,8 +75,8 @@ export function Select<T extends string | number>({
   useEffect(() => {
     if (!open) return;
     const close = () => setOpen(false);
-    window.addEventListener("hashchange", close);
-    return () => window.removeEventListener("hashchange", close);
+    const unsubscribe = onNavigation(close);
+    return unsubscribe;
   }, [open]);
   useEffect(() => {
     if (disabled) setOpen(false);

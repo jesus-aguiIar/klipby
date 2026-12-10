@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import express from "express";
+import { servePageRoutes } from "./staticRoutes";
 
 const btn = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
 const nav = (p: Page, name: string) => p.getByRole("link", { name, exact: true }).click();
@@ -27,6 +28,7 @@ async function serveEmulator() {
     next();
   });
   app.use(express.static(resolve("apps/web/emulator/dist")));
+  servePageRoutes(app, "apps/web/emulator/dist");
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
@@ -42,6 +44,40 @@ async function login(p: Page, url: string, sub: string) {
   await p.evaluate((value) => sessionStorage.setItem("test-google-id", value), sub);
   await btn(p, "Continuar con Google").click();
 }
+test("abre rutas directas tras el acceso y conserva la sección en el historial y sin red", async ({
+  page,
+}) => {
+  const { server, url } = await serveEmulator();
+  const settings = `${url}/settings`;
+  const devices = `${url}/devices`;
+  try {
+    // The first request has no service worker or session yet.
+    await login(page, settings, crypto.randomUUID());
+    const heading = (name: string) => page.getByRole("heading", { level: 1, name, exact: true });
+    await expect(heading("Ajustes")).toBeVisible();
+    await expect(page).toHaveURL(settings);
+    await page.getByRole("link", { name: "Gestionar dispositivos" }).click();
+    await expect(heading("Dispositivos")).toBeVisible();
+    await expect(page).toHaveURL(devices);
+    await page.goBack();
+    await expect(heading("Ajustes")).toBeVisible();
+    await page.goForward();
+    await expect(heading("Dispositivos")).toBeVisible();
+    await page.reload();
+    await expect(heading("Dispositivos")).toBeVisible();
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await page.context().setOffline(true);
+    await page.goto(settings);
+    await expect(heading("Ajustes")).toBeVisible();
+    await page.reload();
+    await expect(page).toHaveURL(settings);
+    await expect(heading("Ajustes")).toBeVisible();
+  } finally {
+    await page.context().setOffline(false);
+    server.closeAllConnections();
+    server.close();
+  }
+});
 test("permite elegir el idioma en móvil antes de entrar con Google", async ({ browser }) => {
   const { server, url } = await serveEmulator();
   const page = await browser.newPage({

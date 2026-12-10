@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import express from "express";
+import { servePageRoutes } from "./staticRoutes";
 
 const test = base.extend<{ host: { origin: string; deploy: () => void } }>({
   host: async ({ browserName: _browserName }, use) => {
@@ -17,6 +18,7 @@ const test = base.extend<{ host: { origin: string; deploy: () => void } }>({
         .send(worker.replace("klipby-", `klipby-v${release}-`));
     });
     app.use(express.static(resolve("apps/web/offline/dist")));
+    servePageRoutes(app, "apps/web/offline/dist");
     const server = app.listen(0, "127.0.0.1");
     try {
       await once(server, "listening");

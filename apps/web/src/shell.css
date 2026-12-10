@@ -230,7 +230,7 @@ nav a span {
     line-height: 1.3;
     letter-spacing: -0.014em;
   }
-  .topbar nav a[href="#help"] {
+  .topbar nav a[href="/help"] {
     display: none;
   }
   .topbar nav a[aria-current] {

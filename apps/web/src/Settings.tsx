@@ -14,6 +14,7 @@ import { Duration } from "./Clips";
 import { configured } from "./cloudConfig";
 import { t } from "./i18n";
 import { modifier, touchInput } from "./input";
+import { PageLink } from "./navigation";
 import { Diagnostics, Install } from "./pwa";
 import type { Sync, View } from "./sync";
 import { Security } from "./VaultPanel";
@@ -85,9 +86,9 @@ export function Settings({
             ? t("Usa la misma cuenta de Google en todos tus equipos.")
             : t("Solo en este navegador.")}
         </p>
-        <a className="link" href="#devices">
+        <PageLink className="link" page="devices">
           {t("Gestionar dispositivos")}
-        </a>
+        </PageLink>
       </section>
       <section className="panel section">
         <h2>

@@ -15,6 +15,7 @@ import { languageState, t } from "./i18n";
 import { LanguagePicker } from "./LanguagePicker";
 import { type Local, readInstallation, storedInstallation } from "./local";
 import { migrate } from "./migration";
+import { goToPage } from "./navigation";
 import { Select } from "./Select";
 import { Skeleton } from "./Skeleton";
 import type { Sync } from "./sync";
@@ -579,7 +580,7 @@ export function CloudUnlock({ sync, rotating }: { sync: Sync; rotating: boolean 
       sync.direct.stop();
       sync.direct.start();
       sync.sync();
-      location.hash = "clips";
+      if (rotating) goToPage("clips");
     } catch (e) {
       setProgress("");
       setError(message(e));

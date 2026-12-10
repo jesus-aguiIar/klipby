@@ -16,6 +16,7 @@ import {
   useSyncExternalStore,
   ViewTransition,
 } from "react";
+import { pagePaths } from "../routes";
 import { message } from "./api";
 import { type Appearance, preference, ThemeButton } from "./appearance";
 import { Clips } from "./Clips";
@@ -25,6 +26,7 @@ import { LanguagePicker } from "./LanguagePicker";
 import type { Installation, Local } from "./local";
 import { Logo } from "./main";
 import { durations } from "./model";
+import { goToPage, onNavigation, PageLink } from "./navigation";
 import { Popover } from "./Popover";
 import { useProtection } from "./privacy";
 import { Update } from "./pwa";
@@ -42,7 +44,8 @@ const pages = [
   { key: "settings", title: "Ajustes", icon: Settings2 },
   { key: "help", title: "Ayuda", icon: HelpCircle },
 ] as const;
-const route = () => pages.find((p) => p.key === location.hash.slice(1)) ?? pages[0];
+const route = () =>
+  pages.find((p) => pagePaths[p.key] === location.pathname.replace(/\/$/, "")) ?? pages[0];
 type Run = (action: () => Promise<unknown>) => void;
 export function Dashboard({
   db,
@@ -101,10 +104,10 @@ export function Dashboard({
       else startTransition(() => setPage(next));
     };
 
-    window.addEventListener("hashchange", navigate);
+    const unsubscribe = onNavigation(navigate);
     document.addEventListener("visibilitychange", update);
     return () => {
-      window.removeEventListener("hashchange", navigate);
+      unsubscribe();
       document.removeEventListener("visibilitychange", update);
     };
   }, []);
@@ -155,27 +158,14 @@ export function Dashboard({
             <Logo />
             <nav aria-label={t("Principal")}>
               {pages.map((p) => (
-                <a
+                <PageLink
                   key={p.key}
-                  onClick={(event) => {
-                    if (
-                      page.key === p.key &&
-                      !event.ctrlKey &&
-                      !event.metaKey &&
-                      !event.shiftKey &&
-                      !event.altKey
-                    ) {
-                      event.preventDefault();
-                      window.scrollTo(0, 0);
-                      document.querySelector<HTMLElement>(".page-title h1")?.focus();
-                    }
-                  }}
+                  page={p.key}
                   aria-current={page.key === p.key ? "page" : undefined}
-                  href={`#${p.key}`}
                 >
                   <p.icon />
                   {t(p.title)}
-                </a>
+                </PageLink>
               ))}
             </nav>
             <div className="tools">
@@ -228,7 +218,7 @@ export function Dashboard({
                     className="link"
                     onClick={() => {
                       setSecurity(null);
-                      location.hash = "settings";
+                      goToPage("settings");
                       window.scrollTo(0, 0);
                     }}
                   >
@@ -247,9 +237,14 @@ export function Dashboard({
               <h1 tabIndex={-1}>{page.key === "clips" ? t("Mis clips") : t(page.title)}</h1>
               <div className="page-tools">
                 {page.key !== "help" && (
-                  <a className="mobile-help" href="#help" aria-label={t("Ayuda")} title={t("Ayuda")}>
+                  <PageLink
+                    className="mobile-help"
+                    page="help"
+                    aria-label={t("Ayuda")}
+                    title={t("Ayuda")}
+                  >
                     <HelpCircle />
-                  </a>
+                  </PageLink>
                 )}
               </div>
             </div>

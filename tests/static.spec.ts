@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import express from "express";
+import { servePageRoutes } from "./staticRoutes";
 
 test("versión estática sin API con llave web simulada, recarga y acceso sin red", async ({ page }) => {
   const app = express();
@@ -11,6 +12,7 @@ test("versión estática sin API con llave web simulada, recarga y acceso sin re
     next();
   });
   app.use(express.static(resolve("apps/web/offline/dist")));
+  servePageRoutes(app, "apps/web/offline/dist");
   const server = app.listen(0, "127.0.0.1");
   try {
     await once(server, "listening");
@@ -67,7 +69,7 @@ test("versión estática sin API con llave web simulada, recarga y acceso sin re
     ).toBeVisible();
     await expect(page.getByRole("link", { name: "Gestionar dispositivos" })).toHaveAttribute(
       "href",
-      "#devices",
+      "/devices",
     );
     expect(requests).toEqual([]);
   } finally {
