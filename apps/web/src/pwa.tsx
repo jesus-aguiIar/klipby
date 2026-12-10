@@ -1,5 +1,6 @@
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Skeleton } from "./Skeleton";
 
 type Prompt = Event & { prompt: () => Promise<void> };
 let install: Prompt | undefined;
@@ -17,18 +18,37 @@ window.addEventListener("appinstalled", () => {
   install = undefined;
   change();
 });
-if ("serviceWorker" in navigator)
+let needsReload = false;
+if ("serviceWorker" in navigator) {
+  let current = navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    const next = navigator.serviceWorker.controller;
+    if (current && next && current !== next) needsReload = true;
+    current = next;
+    change();
+  });
   navigator.serviceWorker
-    .register("/sw.js")
+    .register("/sw.js", { updateViaCache: "none" })
     .then((reg) => {
       registration = reg;
       change();
-      reg.addEventListener("updatefound", () => reg.installing?.addEventListener("statechange", change));
+      const watch = () => reg.installing?.addEventListener("statechange", change);
+      watch();
+      reg.addEventListener("updatefound", watch);
+      let checked = Date.now();
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) return;
+        change();
+        if (Date.now() - checked < 300000 || reg.waiting || reg.installing) return;
+        checked = Date.now();
+        void reg.update().catch(() => {});
+      });
     })
     .catch(() => {
       unavailable = true;
       change();
     });
+}
 export function Install() {
   const [, tick] = useState(0);
   useEffect(() => {
@@ -48,8 +68,8 @@ export function Install() {
       <details>
         <summary>Añadir a la pantalla de inicio</summary>
         <p>
-          En Safari toca Compartir, elige Añadir a pantalla de inicio y confirma. Abre el icono y vincula
-          ahí si te lo solicita.
+          En Safari toca Compartir, elige Añadir a pantalla de inicio y confirma. Abre Klipby e inicia
+          sesión con Google.
         </p>
       </details>
     );
@@ -77,33 +97,78 @@ export function Install() {
     </button>
   );
 }
-export function Update() {
-  const [waiting, set] = useState(registration?.waiting);
-  const [, refresh] = useState(0);
-  useEffect(() => {
-    const check = () => {
-      set(registration?.waiting);
-      refresh((n) => n + 1);
+function activate(worker: ServiceWorker) {
+  return new Promise<void>((resolve, reject) => {
+    const finish = () => {
+      clearTimeout(timer);
+      navigator.serviceWorker.removeEventListener("controllerchange", finish);
+      if (needsReload) resolve();
+      else reject(new Error("update"));
     };
+    const timer = window.setTimeout(finish, 10000);
+    navigator.serviceWorker.addEventListener("controllerchange", finish);
+    worker.postMessage("KLIPBY_ACTIVATE");
+  });
+}
+
+export function Update({ ready }: { ready?: () => Promise<boolean> }) {
+  const [, refresh] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const check = () => refresh((n) => n + 1);
     window.addEventListener("install-state", check);
     check();
     return () => window.removeEventListener("install-state", check);
   }, []);
+  const apply = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      if (ready && !(await ready())) {
+        setError("Termina de guardar el borrador antes de actualizar.");
+        return;
+      }
+      const worker = registration?.waiting;
+      if (worker) await activate(worker);
+      if (!needsReload) throw new Error("update");
+      if (ready && !(await ready())) {
+        setError("Termina de guardar el borrador antes de actualizar.");
+        return;
+      }
+      location.reload();
+    } catch {
+      setError("No se pudo actualizar. Cierra las pestañas de Klipby y vuelve a abrir la app.");
+    } finally {
+      setBusy(false);
+    }
+  };
   if (unavailable)
     return (
       <p role="alert" className="notice">
         Sin modo offline. Verifica el certificado, el espacio disponible y los permisos del navegador.
       </p>
     );
-  if (!waiting) return null;
+  if (!registration?.waiting && !needsReload && !busy && !error) return null;
   return (
-    <p role="status" className="notice">
-      Hay una actualización. Termina de editar y cierra todas las pestañas de Klipby para aplicarla al
-      volver.
-    </p>
+    <div role="status" className="notice app-update">
+      <span>{error || "Nueva versión de Klipby disponible"}</span>
+      <button className="primary" disabled={busy} onClick={apply}>
+        {busy ? "Actualizando…" : "Actualizar ahora"}
+      </button>
+    </div>
   );
 }
 export function Diagnostics() {
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>Diagnóstico y conexión</summary>
+      {open && <StorageDetails />}
+    </details>
+  );
+}
+function StorageDetails() {
   const [space, set] = useState("");
   useEffect(() => {
     void (async () => {
@@ -121,8 +186,7 @@ export function Diagnostics() {
     })();
   }, []);
   return (
-    <details>
-      <summary>Diagnóstico y conexión</summary>
+    <>
       <p className="origin">{location.origin}</p>
       <dl className="diagnostics">
         {[
@@ -137,11 +201,7 @@ export function Diagnostics() {
           </div>
         ))}
       </dl>
-      <p>{space}</p>
-      <p>
-        Si el servidor no responde, comprueba la dirección, el certificado y el permiso de red local. Usa
-        la misma Wi-Fi privada.
-      </p>
-    </details>
+      {space ? <p>{space}</p> : <Skeleton label="Consultando almacenamiento" />}
+    </>
   );
 }

@@ -9,24 +9,27 @@
   },
   "scripts": {
     "build:mac": "sh apps/macos/build.sh",
-    "setup": "node apps/server/src/main.ts setup",
-    "recover": "node apps/server/src/main.ts recover",
-    "dev": "npm run build && node --watch apps/server/src/main.ts dev",
+    "dev": "npm run build && node --watch apps/server/src/main.ts",
     "build": "npm run build --workspace @klipby/web",
+    "build:emulator": "npm run build --workspace @klipby/web -- --mode emulator",
+    "build:static": "npm run build --workspace @klipby/web -- --mode static",
+    "prestart": "npm run build",
     "start": "node apps/server/src/main.ts",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --maxWorkers=4 --exclude \"**/*.spec.ts\"",
+    "pretest:e2e": "npm run build --workspace @klipby/web -- --mode offline && npm run build:emulator",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@firebase/rules-unit-testing": "6.0.0",
+    "@klipby/crypto": "1.0.0",
+    "@klipby/protocol": "1.0.0",
     "@playwright/test": "1.65.2",
     "@types/node": "24.19.4",
     "typescript": "7.0.2",
-    "vitest": "5.1.2",
-    "@klipby/protocol": "1.0.0",
-    "@klipby/crypto": "1.0.0"
+    "vitest": "5.1.2"
   },
   "workspaces": [
     "apps/*",

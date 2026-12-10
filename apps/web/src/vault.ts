@@ -17,7 +17,7 @@ export const vault = z.strictObject({
   v: z.literal(2),
   space: id,
   identity,
-  state: z.enum(["waiting", "active", "out", "revoked"]),
+  state: z.literal("active"),
   salt: binary,
   rounds: z.literal(600000),
   payload: box,
@@ -63,7 +63,7 @@ async function decrypt(owner: Context, slot: string, key: CryptoKey, b: z.infer<
     await crypto.subtle.decrypt(params(owner, slot, decode(b.iv)), key, decode(b.data)),
   );
 }
-async function derive(pass: string, salt: string) {
+export async function derive(pass: string, salt: string) {
   const raw = encoder.encode(pass.normalize("NFC"));
   try {
     const material = await crypto.subtle.importKey("raw", raw, "PBKDF2", false, ["deriveKey"]);
@@ -279,7 +279,7 @@ export const activity = {
   failed: "Intento de desbloqueo fallido",
   locked: "Bloqueo manual",
   idle: "Bloqueo por inactividad",
-  reset: "Frase actualizada",
+  reset: "Contraseña actualizada",
   quick: "Acceso rápido actualizado",
   recovered: "Recuperación de acceso",
   logout: "Sesión cerrada",

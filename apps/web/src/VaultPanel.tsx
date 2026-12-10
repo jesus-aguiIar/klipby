@@ -8,12 +8,14 @@ import {
   LockKeyhole,
   ShieldCheck,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ApiError, message } from "./api";
-import type { Local } from "./local";
+import { configured } from "./cloudConfig";
+import { type Local, readInstallation, storedInstallation } from "./local";
 import { migrate } from "./migration";
 import { Select } from "./Select";
-import type { Sync, View } from "./sync";
+import { Skeleton } from "./Skeleton";
+import type { Sync } from "./sync";
 import {
   activity,
   audit,
@@ -52,18 +54,18 @@ function Phrase({
   return (
     <>
       <label>
-        Frase de la bóveda
+        Contraseña de la bóveda
         <input {...secret} value={pass} onChange={(e) => setPass(e.target.value)} />
       </label>
       <small>
-        Usa cuatro o más palabras al azar, con al menos 14 caracteres y 6 distintos. Guárdala fuera de
-        este perfil.
+        Usa al menos 14 caracteres y 6 distintos. Prueba con cuatro palabras al azar y guarda la
+        contraseña en un lugar seguro.
       </small>
       <label>
-        Repetir frase
+        Confirmar contraseña
         <input {...secret} value={repeat} onChange={(e) => setRepeat(e.target.value)} />
       </label>
-      {repeat && repeat !== pass && <small role="alert">Las frases aún no coinciden.</small>}
+      {repeat && repeat !== pass && <small role="alert">Las contraseñas aún no coinciden.</small>}
     </>
   );
 }
@@ -87,7 +89,7 @@ export function CreateVault({
     <fieldset disabled={busy} className="vault-fields">
       {!code ? (
         <>
-          <small>Paso 1 de 2 · Acceso en este dispositivo</small>
+          <small>Paso 1 de 2 · Crea tu contraseña</small>
           <Phrase {...{ pass, setPass, repeat, setRepeat }} />
           <button
             type="button"
@@ -102,10 +104,7 @@ export function CreateVault({
         <>
           <small>Paso 2 de 2 · Guarda esta clave fuera del navegador</small>
           <code className="rescue">{code}</code>
-          <p>
-            Es la única vez que se muestra. Permite abrir esta copia si olvidas la frase. Si borras el
-            perfil, necesitarás otro dispositivo vinculado para recuperar los clips.
-          </p>
+          <p>Guárdala ahora. La necesitarás si olvidas tu contraseña.</p>
           <label>
             Último grupo de 8 caracteres
             <input {...secret} maxLength={8} value={check} onChange={(e) => setCheck(e.target.value)} />
@@ -130,10 +129,9 @@ export function CreateVault({
 type LockProps = {
   db: Local;
   item: Vault;
-  pending: boolean;
   onOpen: (keys: Keys, v: Vault) => Promise<void>;
 };
-export function Locked({ db, item, pending, onOpen }: LockProps) {
+export function Locked({ db, item, onOpen }: LockProps) {
   const [recovery, setRecovery] = useState(false),
     [input, setInput] = useState(""),
     [pass, setPass] = useState(""),
@@ -146,11 +144,11 @@ export function Locked({ db, item, pending, onOpen }: LockProps) {
     setError("");
     try {
       const method = quick ? "quick" : recovery ? "recovery" : "phrase";
-      const active = pending ? item : vault.parse(await db.get("state", "installation"));
+      const active = vault.parse(await db.get("state", "installation"));
       if (active.identity.id !== item.identity.id) throw Error();
       const keys = await unlock(active, method, input);
       let current = active;
-      if (recovery && !pending) {
+      if (recovery) {
         current = await changePhrase(active, "recovery", input, pass);
         await saveVault(db, active, current);
       }
@@ -166,13 +164,11 @@ export function Locked({ db, item, pending, onOpen }: LockProps) {
       }
       await audit(db, "failed");
       setError(
-        pending
-          ? "Comprueba tu clave y la conexión al servidor. Conservamos ambas copias hasta confirmar el cambio."
-          : quick
-            ? "No se pudo verificar el acceso. Usa tu frase."
-            : recovery
-              ? "Comprueba la clave completa y la frase nueva."
-              : "No se pudo abrir la bóveda. Comprueba tu frase y vuelve a intentarlo.",
+        quick
+          ? "No se pudo verificar el acceso. Usa tu contraseña."
+          : recovery
+            ? "Comprueba la clave completa y la contraseña nueva."
+            : "No se pudo abrir la bóveda. Comprueba tu contraseña y vuelve a intentarlo.",
       );
     } finally {
       setBusy(false);
@@ -187,18 +183,12 @@ export function Locked({ db, item, pending, onOpen }: LockProps) {
         </div>
         <div className="vault-title">
           <LockKeyhole />
-          <h1>
-            {pending ? "Completa la protección" : recovery ? "Recupera tu acceso" : "Bóveda bloqueada"}
-          </h1>
+          <h1>{recovery ? "Recupera tu acceso" : "Bóveda bloqueada"}</h1>
         </div>
         <p>
-          {pending
-            ? "Se interrumpió la activación. Conéctate al servidor y verifica tu acceso para recuperar el estado correcto."
-            : recovery
-              ? "Usa la clave que guardaste al activar la bóveda y crea una frase nueva."
-              : item.state === "out"
-                ? "La sesión está cerrada. Conéctate al servidor para volver a entrar."
-                : "Tus clips y borradores están cifrados en este dispositivo."}
+          {recovery
+            ? "Usa la clave que guardaste al activar la bóveda y crea una contraseña nueva."
+            : "Desbloquea la bóveda para ver tus clips y sincronizarlos."}
         </p>
         {!recovery && item.quick && (
           <button className="primary w-full" disabled={busy} onClick={() => void enter(true)}>
@@ -214,24 +204,16 @@ export function Locked({ db, item, pending, onOpen }: LockProps) {
           }}
         >
           <label>
-            {recovery ? "Clave de recuperación" : "Frase de la bóveda"}
+            {recovery ? "Clave de recuperación" : "Contraseña de la bóveda"}
             <input {...secret} value={input} onChange={(e) => setInput(e.target.value)} />
           </label>
-          {recovery && !pending && <Phrase {...{ pass, setPass, repeat, setRepeat }} />}
+          {recovery && <Phrase {...{ pass, setPass, repeat, setRepeat }} />}
           {error && <small role="alert">{error}</small>}
           <button
             className={item.quick && !recovery ? "soft" : "primary"}
-            disabled={busy || !input || (recovery && !pending && (!strong(pass) || repeat !== pass))}
+            disabled={busy || !input || (recovery && (!strong(pass) || repeat !== pass))}
           >
-            {busy
-              ? "Verificando…"
-              : pending
-                ? "Comprobar y continuar"
-                : recovery
-                  ? "Guardar frase y abrir"
-                  : item.state === "out"
-                    ? "Desbloquear e iniciar sesión"
-                    : "Desbloquear"}
+            {busy ? "Verificando…" : recovery ? "Guardar contraseña y abrir" : "Desbloquear"}
           </button>
           <button
             type="button"
@@ -245,8 +227,17 @@ export function Locked({ db, item, pending, onOpen }: LockProps) {
               setError("");
             }}
           >
-            {recovery ? "Volver a la frase" : "Usar clave de recuperación"}
+            {recovery ? "Volver a la contraseña" : "Usar clave de recuperación"}
           </button>
+          {configured && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void import("./GoogleGate").then((m) => m.logout())}
+            >
+              Cerrar sesión
+            </button>
+          )}
         </form>
       </section>
     </main>
@@ -265,7 +256,7 @@ export function idleMinutes() {
     return 5;
   }
 }
-export function Security({ sync, view }: { sync: Sync; view: View }) {
+export function Security({ sync }: { sync: Sync }) {
   const { db, user } = sync;
   const [v, setV] = useState(user.vault),
     [mode, setMode] = useState<"" | "create" | "quick" | "phrase">("");
@@ -276,13 +267,7 @@ export function Security({ sync, view }: { sync: Sync; view: View }) {
     [pass, setPass] = useState(""),
     [repeat, setRepeat] = useState("");
   const [minutes, setMinutes] = useState(idleMinutes);
-  const [logs, setLogs] = useState<ReturnType<typeof readLog>>([]);
-  useEffect(() => {
-    void db
-      .get("state", "activity")
-      .then((value) => setLogs(readLog(value)))
-      .catch(() => {});
-  }, [db]);
+  const [logs, setLogs] = useState<ReturnType<typeof readLog> | null>();
   function reset() {
     setMode("");
     setInput("");
@@ -294,9 +279,16 @@ export function Security({ sync, view }: { sync: Sync; view: View }) {
   async function protect(phrase: string, code: string) {
     setBusy(true);
     setError("");
+    sync.direct?.stop();
     sync.migration("Preparando copias cifradas…");
     try {
-      await migrate(sync, phrase, code, sync.migration);
+      if (!(await sync.draftReady())) throw new ApiError("unsaved");
+      const tabs = (await navigator.locks.query()).held?.filter((lock) => lock.name === "klipby-view");
+      if (tabs && tabs.length > 1) throw new ApiError("tabs");
+      const result = configured
+        ? await (await import("./cloud")).protectHistory(db, phrase, code, sync.migration)
+        : undefined;
+      await migrate(sync, phrase, result?.code ?? code, sync.migration, result?.account);
       history.replaceState(null, "", "/");
       location.reload();
     } catch (e) {
@@ -304,6 +296,7 @@ export function Security({ sync, view }: { sync: Sync; view: View }) {
         location.reload();
         return;
       }
+      sync.direct?.start();
       sync.migration();
       setNote("");
       setError(message(e));
@@ -332,8 +325,8 @@ export function Security({ sync, view }: { sync: Sync; view: View }) {
     } catch {
       setError(
         mode === "phrase"
-          ? "Revisa tu frase actual. La anterior sigue activa."
-          : "Comprueba tu frase y el autenticador. Si no admite PRF o cancelaste, la bóveda sigue protegida con tu frase.",
+          ? "Revisa tu contraseña actual. La anterior sigue activa."
+          : "No se pudo activar el desbloqueo rápido. Comprueba tu contraseña y la compatibilidad de la llave de acceso. Tu contraseña sigue funcionando.",
       );
     } finally {
       setBusy(false);
@@ -357,8 +350,9 @@ export function Security({ sync, view }: { sync: Sync; view: View }) {
       {!v ? (
         <>
           <p>
-            Protege las claves de este navegador con una frase. Si alguien copia los datos protegidos,
-            necesitará la frase o la clave de recuperación para abrir la bóveda.
+            {configured
+              ? "Tu cuenta de Google permite leer tus clips. Activa la bóveda para cifrar todo el historial con una clave nueva protegida por contraseña."
+              : "Pide una contraseña al abrir Klipby en este dispositivo."}
           </p>
           {mode !== "create" ? (
             <button className="soft" onClick={() => setMode("create")}>
@@ -367,34 +361,19 @@ export function Security({ sync, view }: { sync: Sync; view: View }) {
             </button>
           ) : (
             <>
-              <p>
-                Se creará una identidad nueva en este equipo. Verificaremos cada clip y el borrador antes
-                de retirar la identidad anterior. Tu nombre y tus permisos se conservan.
-              </p>
-              {!view.online || view.queue.length > 0 ? (
-                <>
-                  <p role="status">
-                    Conéctate y termina de sincronizar los cambios pendientes para continuar.
-                  </p>
-                  <button onClick={reset}>Cancelar</button>
-                </>
-              ) : (
-                <CreateVault
-                  submit={(p, c) => void protect(p, c)}
-                  cancel={reset}
-                  busy={busy}
-                  confirm="Verificar y activar"
-                />
-              )}
+              <p>Mantén Klipby abierto. Los demás equipos te pedirán la contraseña.</p>
+              <CreateVault
+                submit={(p, c) => void protect(p, c)}
+                cancel={reset}
+                busy={busy}
+                confirm="Verificar y activar"
+              />
             </>
           )}
         </>
       ) : (
         <>
-          <p>
-            Se bloquea al cerrar o recargar. Puedes abrirla sin conexión. Los demás dispositivos se
-            protegen por separado.
-          </p>
+          <p>Se bloquea al cerrar o recargar. Puedes abrirla sin conexión.</p>
           <div className="setting">
             <label htmlFor="idle">Bloquear tras inactividad</label>
             <Select
@@ -412,6 +391,22 @@ export function Security({ sync, view }: { sync: Sync; view: View }) {
               }}
             />
           </div>
+          {configured && (
+            <small>
+              Si cambias la contraseña local, los equipos nuevos seguirán usando la contraseña original
+              de la bóveda.
+            </small>
+          )}
+          <h3>Desbloqueo rápido</h3>
+          {(kind || v.quick) && (
+            <small>
+              {v.quick
+                ? "Activo. Puedes seguir usando tu contraseña si lo necesitas."
+                : kind === "keychain"
+                  ? "Usa el Llavero del Mac para abrir la bóveda sin escribir la contraseña."
+                  : "Usa la huella, el rostro o el PIN del sistema si tu llave de acceso es compatible. Klipby no guarda tu contraseña."}
+            </small>
+          )}
           {mode === "" ? (
             <div className="cluster vault-actions">
               <button
@@ -422,7 +417,7 @@ export function Security({ sync, view }: { sync: Sync; view: View }) {
                 }}
               >
                 <KeyRound />
-                Cambiar frase
+                Cambiar contraseña local
               </button>
               {(kind || v.quick) && (
                 <button
@@ -452,15 +447,15 @@ export function Security({ sync, view }: { sync: Sync; view: View }) {
               {mode === "quick" && (
                 <p>
                   {v.quick
-                    ? "Dejarás de usar el acceso rápido en esta copia. Conserva tu frase."
+                    ? "Dejarás de usar el acceso rápido en esta copia. Conserva tu contraseña."
                     : kind === "prf"
-                      ? "El sistema puede pedir huella, rostro o PIN. Necesitas una llave compatible con PRF. Conserva tu frase."
+                      ? "El sistema puede pedir huella, rostro o PIN. Usa una llave de acceso compatible. Conserva tu contraseña."
                       : "El Mac pedirá verificar tu identidad para abrir la bóveda con el Llavero."}
                 </p>
               )}
               {(mode === "phrase" || !v.quick) && (
                 <label>
-                  Frase actual
+                  Contraseña actual
                   <input {...secret} value={input} onChange={(e) => setInput(e.target.value)} />
                 </label>
               )}
@@ -469,7 +464,7 @@ export function Security({ sync, view }: { sync: Sync; view: View }) {
                 disabled={busy || (mode === "phrase" && (!strong(pass) || pass !== repeat))}
                 className="primary"
               >
-                {mode === "phrase" ? "Guardar frase" : v.quick ? "Desactivar" : "Continuar"}
+                {mode === "phrase" ? "Guardar contraseña" : v.quick ? "Desactivar" : "Continuar"}
               </button>
               <button type="button" disabled={busy} onClick={reset}>
                 Cancelar
@@ -478,8 +473,8 @@ export function Security({ sync, view }: { sync: Sync; view: View }) {
           )}
           {!kind && !v.quick && (
             <small>
-              La llave de acceso requiere un nombre de dominio y un navegador con WebAuthn PRF. En una
-              dirección IP usa tu frase.
+              El desbloqueo rápido requiere una dirección con nombre de dominio y una llave de acceso
+              compatible. Aquí puedes usar tu contraseña.
             </small>
           )}
         </>
@@ -490,7 +485,10 @@ export function Security({ sync, view }: { sync: Sync; view: View }) {
         className="vault-log"
         onToggle={(e) => {
           if (e.currentTarget.open)
-            void db.get("state", "activity").then((value) => setLogs(readLog(value)));
+            void db
+              .get("state", "activity")
+              .then((value) => setLogs(readLog(value)))
+              .catch(() => setLogs(null));
         }}
       >
         <summary>
@@ -500,7 +498,11 @@ export function Security({ sync, view }: { sync: Sync; view: View }) {
         <small>
           Últimos 50 eventos de este navegador. Solo se guardan la fecha y el tipo de acción.
         </small>
-        {logs.length ? (
+        {logs === undefined ? (
+          <Skeleton label="Cargando actividad" />
+        ) : logs === null ? (
+          <p>No se pudo consultar la actividad.</p>
+        ) : logs.length ? (
           logs.map((l) => (
             <div className="row" key={l.at}>
               <span>{activity[l.event]}</span>
@@ -514,5 +516,99 @@ export function Security({ sync, view }: { sync: Sync; view: View }) {
         )}
       </details>
     </section>
+  );
+}
+
+export function CloudUnlock({ sync, rotating }: { sync: Sync; rotating: boolean }) {
+  const [pass, setPass] = useState(""),
+    [code, setCode] = useState(""),
+    [repeat, setRepeat] = useState("");
+  const [error, setError] = useState(""),
+    [progress, setProgress] = useState("");
+  const [recover, setRecover] = useState(false);
+  async function submit() {
+    if (progress) return;
+    setProgress("Abriendo la bóveda…");
+    setError("");
+    try {
+      const { protectHistory } = await import("./cloud");
+      const result = await protectHistory(sync.db, pass, code, setProgress, recover);
+      await migrate(sync, pass, result.code, setProgress, result.account);
+
+      const item = storedInstallation.parse(await sync.db.get("state", "installation"));
+      if (!("v" in item)) throw Error();
+      const active = await readInstallation(sync.db, await unlock(item, "phrase", pass));
+      if (!active) throw Error();
+      delete sync.user.needsVault;
+      Object.assign(sync.user, active);
+      sync.direct.stop();
+      sync.direct.start();
+      sync.sync();
+      location.hash = "clips";
+    } catch (e) {
+      setProgress("");
+      setError(message(e));
+    }
+  }
+  return (
+    <main className="vault-screen">
+      <section className="panel section">
+        <h1>{rotating ? "Termina de activar la bóveda" : "Abre tu bóveda"}</h1>
+        <p>
+          {recover
+            ? "Elige una contraseña para este dispositivo."
+            : "Usa la contraseña que creaste en Klipby."}
+        </p>
+        <form
+          className="vault-fields"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          {recover ? (
+            <>
+              <label>
+                Clave de recuperación
+                <input {...secret} value={code} onChange={(e) => setCode(e.target.value)} />
+              </label>
+              <Phrase {...{ pass, setPass, repeat, setRepeat }} />
+            </>
+          ) : (
+            <label>
+              Contraseña de la bóveda
+              <input {...secret} value={pass} onChange={(e) => setPass(e.target.value)} />
+            </label>
+          )}
+          {error && <p role="alert">{error}</p>}
+          {progress && <p role="status">{progress}</p>}
+          <button
+            className="primary"
+            disabled={!!progress || !pass || (recover && (!strong(pass) || pass !== repeat || !code))}
+          >
+            {rotating ? "Continuar" : "Desbloquear"}
+          </button>
+          <button
+            type="button"
+            disabled={!!progress}
+            onClick={() => {
+              setRecover(!recover);
+              setPass("");
+              setError("");
+              setCode("");
+            }}
+          >
+            {recover ? "Usar contraseña" : "Usar clave de recuperación"}
+          </button>
+          <button
+            type="button"
+            disabled={!!progress}
+            onClick={() => void import("./GoogleGate").then((m) => m.logout())}
+          >
+            Cerrar sesión
+          </button>
+        </form>
+      </section>
+    </main>
   );
 }

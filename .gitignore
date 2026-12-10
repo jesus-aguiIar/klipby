@@ -16,3 +16,6 @@ playwright-report/
 .DS_Store
 klipby.json
 *.pid
+
+# Copias privadas exportadas por Klipby
+*.klipby

@@ -8,5 +8,4 @@
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSLocalNetworkUsageDescription</key><string>Conectar al servidor de Klipby que has indicado en tu red privada.</string>
 </dict></plist>

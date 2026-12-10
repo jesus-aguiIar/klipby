@@ -1,65 +1,8 @@
-# Verificación del 7 y 8 de diciembre de 2026
+# Verificar Klipby
 
-Entorno de desarrollo macOS 27.2.1 arm64, Node 26.13.0, npm 11.20.0. Se probó también Node 24.23.0 LTS desde una instalación temporal. Las pruebas de navegador usan el build de producción, Express HTTPS sobre loopback, SQLite temporal y perfiles independientes. El código de prueba usa certificados efímeros. Para la descarga del worker de Chromium se habilitó únicamente la clave pública temporal en el proceso de prueba. WebKit y la prueba inicial de criptografía usan confianza relajada en el contexto aislado. La prueba separada de arranque de producción validó TLS con la hoja de prueba explícitamente confiable.
+1. Instala dependencias con `npm ci` y los navegadores de prueba con `npx playwright install chromium webkit`.
+2. Ejecuta `npm run lint`, `npm run typecheck` y `npm run build`.
+3. Sigue las [pruebas locales con emuladores](firebase.md#pruebas-locales) para ejecutar Vitest y Playwright con datos temporales. Sin los emuladores se omiten las pruebas de integración con Firebase.
+4. Ejecuta `npm run build:static` y comprueba que `apps/web/static/dist` incluye `index.html`, `sw.js` y `_headers`. Publica únicamente el contenido de ese directorio.
 
-| Comprobación                                    | Resultado                                                                                                                                                          |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| npm ci                                          | Instalación limpia con el único package-lock.json. Los cuatro workspaces se resolvieron localmente.                                                                |
-| npm run lint                                    | Biome correcto                                                                                                                                                     |
-| npm run typecheck                               | TypeScript estricto correcto                                                                                                                                       |
-| npm run build                                   | Vite correcto, JS inicial 498,72 kB y 156,85 kB gzip. Ajustes y QR se cargan aparte                                                                                |
-| npm test                                        | 24 de 24 en Vitest con máximo 4 workers. La versión anterior pasó 17 de 17 con Node 24                                                                             |
-| npm run test:e2e                                | 42 de 42 con un worker en 1,5 minutos. 21 en Chromium y 21 en WebKit                                                                                               |
-| Actualización de PWA en la verificación inicial | 6 de 6 tras ajustar la activación del worker                                                                                                                       |
-| npm audit --audit-level=low                     | 0 vulnerabilidades conocidas notificadas por npm en la revisión de seguridad                                                                                       |
-| Arranque real Node 24                           | Generación del código, dos ciclos de inicio y parada por señal local, TLS validado, shell y manifest accesibles, configuración y clave fuera del servidor estático |
-
-El caso de WebKit que edita y vacía el historial agotó el tiempo durante la migración a npm. El test ahora espera a que el encabezado reciba el foco tras navegar. Pasó tres repeticiones aisladas y la suite completa.
-
-Se verificó `npm run dev` en una copia limpia sin configuración. La prueba registró un propietario, guardó un clip y lo recuperó tras recargar en Chromium. WebKit inició una solicitud de vinculación. El arranque con configuración explícita ausente o TLS incompleto falló con un diagnóstico específico. En el caso de actualización de PWA se cerró la pestaña anterior antes de crear la nueva y se verificó la activación de la caché nueva en ambos motores.
-
-## Selectores y vinculación móvil
-
-Los selectores de duración, origen y orden se prueban con selección por pulsación y teclado, búsqueda por prefijo, Escape, cierre exterior y conservación del foco. Las pruebas de vinculación en 127.0.0.1 verifican que se ofrece un enlace local sin QR.
-
-En una comprobación adicional en macOS, Chromium resolvió un nombre de prueba HTTPS hacia el servidor temporal de loopback. Core Image decodificó la imagen del QR que generó la interfaz. El enlace coincidió con la invitación y un segundo perfil con área de 390 × 844 completó la vinculación tras comparar las huellas y aprobar. Esta comprobación puntual no prueba una cámara física, el certificado del usuario ni la conectividad de una red Wi-Fi real.
-
-## Bóveda y escritorio
-
-En la segunda jornada se usaron bases desechables, sin acceder al contenido de perfiles personales ni modificar la instalación del usuario. Se probó una instalación anterior con claves no exportables y otra creada directamente con bóveda. Se comprobó la lectura del borrador y el historial sin red, una frase incorrecta, la recuperación con cambio de frase, el alta protegida, la ocultación de texto sensible, el bloqueo por tiempo y el bloqueo manual entre pestañas. Se examinó el contenido lógico de IndexedDB buscando instancias de CryptoKey, centinelas y secretos después de completar la rotación. No se inspeccionaron los sectores físicos del disco.
-
-Con dos equipos se verificó que un administrador migrado puede editar un clip creado por su identidad anterior, leer los del segundo equipo y recibir nuevos textos tras el cambio. La reentrada tras cerrar sesión vuelve a Clips. Con dos pestañas del mismo perfil se impide comenzar la rotación y, una vez protegidas, el bloqueo manual se propaga a ambas.
-
-El caso de respuesta perdida corta la conexión tras confirmar en el servidor. El de falta de espacio inyecta un error en la escritura del primer sobre provisional y verifica que la identidad anterior, el clip y el borrador sobreviven a una recarga. El contrato del proveedor cubre una rotación incompleta, una revisión concurrente, una cancelación seguida de una petición tardía y un reinicio. Las pruebas criptográficas comprueban alteraciones de origen, identidad, espacio y contenido. La clave de recuperación se estandarizó en 256 bits tras detectar una diferencia de compatibilidad de Chromium con 192 bits.
-
-El acceso PRF se probó con un autenticador simulado, incluido un secreto incorrecto. Se compiló el cliente Swift con `npm run build:mac` y se verificaron la firma ad hoc y el Info.plist sin abrir la app. Siguen pendientes pruebas de Face ID, Touch ID, PIN, Llavero con firma de desarrollo, permisos del Mac y iPhone físico. Conviene verificar la cancelación de los diálogos del sistema, la reapertura tras suspender y la disponibilidad de una copia independiente antes de confiar en el acceso rápido.
-
-## Seguridad de la sesión
-
-En un servidor HTTPS de prueba se inició sesión como propietario. Con la cookie válida y sin firma, las quince rutas privadas devolvieron 403. El antiguo GET de avisos devolvió 404. Se rechazaron firmas para otra acción, cuerpo, identidad o sesión. Dos peticiones simultáneas con la misma prueba produjeron una aceptación y un rechazo. Repetir la firma después también falló. El caso usa el cliente HTTP de Playwright. Las pruebas de interfaz ejercitan además las solicitudes firmadas reales en Chromium y WebKit.
-
-La primera ejecución detectó en WebKit que varios guardados rápidos podían publicarse en orden de UUID. La cola ahora conserva en una transacción el orden de entrada de los identificadores sin añadir texto ni fechas en claro. La prueba fuerza tres guardados sin red antes de reconectar y comprueba el contenido copiado. La suite completa pasó después del cambio.
-
-No se extrajo ningún perfil real, no se instaló ninguna extensión y no se simuló malware. No se comprobó en hardware que una copia del perfil permita o impida recuperar material de claves. El modelo de amenazas presume compromiso. El análisis de dependencias no equivale a una auditoría criptográfica.
-
-## Qué cubren las pruebas
-
-- tests/contract.ts y sqlite.test.ts ejercitan transacciones, conexiones competidoras, reinicio, replay con cuerpo distinto, cancelación, expiración, tombstones, snapshot paginado con cambios, compactación y backfill sin cambiar la firma. Verifican destinatarios repetidos, membresía antigua, revocación, permisos, recuperación con diez activos, canjes competidores y caducidad de invitaciones y desafíos. En SQLite las operaciones de cada conexión son síncronas y la contención se comprueba sobre dos conexiones al mismo archivo.
-- crypto.test.ts, crypto.spec.ts y policies.test.ts cubren claves privadas no exportables recuperadas tras recargar, JWS y JWE entre dos contextos, alteración de firma, ciphertext, destinatario, metadatos y clave, identidad y origen del desafío, Unicode, 64 KiB, vencimiento, presencia y búsqueda.
-- app.spec.ts vincula perfiles con aprobación y huella. Ejercita publicación, historial, copia, cierre de la página receptora y reapertura, aviso de revocación, conflicto y guardado alternativo. Pierde la primera respuesta tras el commit, compara los bytes del reintento y verifica unicidad. Prueba desconexión, recarga del shell, cambio de generación con pendientes, creación vencida, dos pestañas, actualización con borrador y cola, edición y favorito con vencimiento estable, búsqueda, salida, reentrada y vaciado.
-- Se comprueban centinelas en SQLite, WAL, datos del navegador, URL y rutas de Cache Storage, ausencia de solicitudes externas en el flujo comprobado, texto HTML inerte, rechazo de Origin, Host, CSRF, enumeración, límites de intentos y tamaños. La revisión de logs fue por código. Se simularon denegación de portapapeles y fallo de escritura de IndexedDB. En ambos motores se midió el ancho del documento en las cuatro secciones a 320, 390, 768 y 1440 px, con ambos temas y atajo de teclado. Se revisaron los contornos del editor, la búsqueda, el acceso y la navegación en perfiles de prueba. También se comprobaron el tema del sistema, la persistencia del modo compacto, la selección múltiple, la copia ordenada con saltos de línea y la conservación de favoritos al vaciar. En ambos motores se comprobó que tres botones de copia caben en 1280 × 820 con notas breves, que la selección con nombres de 48 caracteres no desborda 320 px y que Guardar sigue visible con el editor enfocado al reducir el área a 320 × 305. La reducción de altura simula el espacio del teclado. Quedan pendientes las comprobaciones en hardware real.
-- Las dos revisiones independientes de código motivaron cambios en autenticación previa a cargas grandes, liberación de cupo de administrador, cierre de desafíos, fijación de claves, descarte entre pestañas, cuarentena sin acuse, duración predeterminada, pegado asíncrono, foco y teclado móvil.
-
-## Rendimiento y límites de la evidencia
-
-Objetivos iniciales de menos de 16 ms al filtrar 1000 clips y menos de 1 s entre guardar y mostrar en dos clientes activos de una LAN. Una muestra local de filtro sobre 1000 textos de unas 800 letras llevó 0,19 ms en Node 24, sin renderizado. En la última ejecución por loopback se midieron 93 ms en Chromium y 168 ms en WebKit, incluidos los pasos de automatización. La latencia y la carga con diez dispositivos y Wi-Fi real quedan por medir. No se midió agotamiento físico de disco. El análisis de dependencias y las revisiones de código no constituyen una auditoría criptográfica.
-
-Playwright se cerró en el primer intento bajo las restricciones del entorno de ejecución de macOS. Las pruebas posteriores arrancaron con permisos para los procesos de navegador y sin modificar la confianza del sistema. Los casos de certificados de confianza en hardware y el inicio al iniciar sesión en Windows quedan pendientes.
-
-## Recorrido manual en Windows e iPhone
-
-1. Sigue la [guía de instalación](windows-iphone.md). Verifica la huella de la raíz, SAN, confianza, arranque y parada con PowerShell, firewall privado y origen idéntico desde ambos equipos. Comprueba el reinicio de Windows y el inicio de sesión opcional.
-2. En iPhone instala desde Safari, vincula desde el icono y compara la huella de ambas claves. Anótala, fuerza el cierre, reinicia el teléfono, vuelve a abrir y verifica la misma huella y el descifrado de un clip anterior. Prueba también la pestaña normal. [Política de almacenamiento de WebKit](https://webkit.org/blog/14403/updates-to-storage-policy/)
-3. Copia y pega texto multilínea, enlaces largos y emojis en ambas direcciones. Prueba permitir y denegar, el menú nativo y selección manual. Revisa foco, VoiceOver, orientación horizontal y vertical, áreas seguras, zoom, temas y acceso a Guardar con el teclado abierto. [Clipboard API](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard_API)
-4. Corta Internet manteniendo la LAN. Vincula, publica y comprueba el historial. Suspende la PWA, publica desde el PC y vuelve al teléfono. Apaga el host, guarda un pendiente y un borrador, cierra y vuelve a abrir la PWA. Arranca el PC y verifica entrega única. Repite con duración de cinco minutos y espera a que venza antes de reconectar.
-5. Con contenido de prueba y un segundo cliente que conserve las claves, verifica una edición concurrente y la revocación durante una desconexión. Comprueba que los textos nuevos no lleguen al revocado. Conserva el dispositivo administrador con acceso al historial durante todo el recorrido.
+En dos perfiles, entra con la misma cuenta de Google, guarda textos de prueba y comprueba que aparecen en ambos sentidos sin recargar. Repite tras desconectar y conectar la red. Cierra sesión, entra con otra cuenta y verifica el aislamiento. Activa la bóveda con la cuenta original y prueba la contraseña y la recuperación desde otro equipo. El proveedor de pruebas usa el emulador y no abre Google real.

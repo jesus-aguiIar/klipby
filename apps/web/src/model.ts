@@ -1,5 +1,5 @@
-import { type Clip, type Device, expired, type Metadata, metadata } from "@klipby/protocol";
-import type { Change, Draft, Pending } from "./local";
+import { type Clip, expired, type Metadata, metadata } from "@klipby/protocol";
+import type { Change, Draft } from "./local";
 export const sensitiveDuration = -2;
 export const durations = [
   { value: sensitiveDuration, label: "Sensible · 5 min" },
@@ -48,7 +48,6 @@ export function baseOf(clip: Clip): Metadata {
   return metadata.parse(meta);
 }
 export type Card = { clip: Clip; createdAt: number; index: string };
-export type Queued = { value: Change; entry: Pending };
 export function searchIndex(text: string) {
   return text
     .toLowerCase()
@@ -87,21 +86,4 @@ export function filterCards(
         a.clip.clipId.localeCompare(b.clip.clipId)
       );
     });
-}
-export function presence(d: Device, online: boolean, now: number) {
-  if (d.revoked) return "Revocado";
-  if (!online) return "Estado desconocido";
-  if (now - d.lastSeen >= 60000) return "Sin conexión reciente";
-  if (d.missing) return "Preparando historial";
-  return "Conectado";
-}
-
-export function supportsMobileInvite({ protocol, hostname }: Pick<URL, "protocol" | "hostname">) {
-  const host = hostname.toLowerCase().replace(/\.$/, "");
-  return (
-    protocol === "https:" &&
-    !/^(127\.|0\.0\.0\.0$|\[::1?\]$)/.test(host) &&
-    host !== "localhost" &&
-    !host.endsWith(".localhost")
-  );
 }

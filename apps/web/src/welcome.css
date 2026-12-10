@@ -196,3 +196,82 @@
     padding-top: 12px;
   }
 }
+
+.local-choice {
+  display: grid;
+  gap: 9px;
+  text-align: center;
+}
+.local-choice small {
+  text-wrap: pretty;
+}
+.entry > .link {
+  align-self: center;
+}
+.backup-panel [role="alert"] {
+  color: var(--danger);
+}
+.backup-panel [role="status"] {
+  color: var(--accent);
+}
+.file-field {
+  position: relative;
+  display: block;
+  background: var(--field);
+  padding: 15px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.file-field span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.file-field:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.file-field input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+.local-device {
+  max-width: 620px;
+  margin-inline: auto;
+}
+.local-device a {
+  color: var(--accent);
+  font-weight: 550;
+}
+.server-link label,
+.server-link small {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+}
+.server-link a {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.server-link [role="alert"] {
+  color: var(--danger);
+}
+
+.account-email {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.google-entry small {
+  text-align: center;
+}

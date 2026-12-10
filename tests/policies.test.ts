@@ -1,16 +1,8 @@
 import { generateKeys } from "@klipby/crypto";
-import { type Clip, type Device, expired } from "@klipby/protocol";
+import { type Clip, expired } from "@klipby/protocol";
 import { expect, it } from "vitest";
-import {
-  filterCards,
-  isLink,
-  modify,
-  newChange,
-  presence,
-  searchIndex,
-  supportsMobileInvite,
-} from "../apps/web/src/model.ts";
-import { put } from "./contract.ts";
+import { filterCards, isLink, modify, newChange, searchIndex } from "../apps/web/src/model.ts";
+import { put } from "./clipFixture.ts";
 
 it("la caducidad parte del guardado, se conserva en ediciones y favoritos y se cambia explícitamente", async () => {
   const keys = await generateKeys();
@@ -35,20 +27,6 @@ it("la caducidad parte del guardado, se conserva en ediciones y favoritos y se c
   expect(
     newChange({ text: "B", favorite: false, duration: 0, base: meta }, keys.identity.id, 9000).expiresAt,
   ).toBeNull();
-});
-it("caduca la presencia y al perder el host deja de indicar conexión", async () => {
-  const keys = await generateKeys();
-  const d: Device = {
-    ...keys.identity,
-    name: "A",
-    owner: true,
-    revoked: false,
-    missing: 0,
-    lastSeen: 100,
-  };
-  expect(presence(d, true, 101)).toBe("Conectado");
-  expect(presence(d, false, 101)).toBe("Estado desconocido");
-  expect(presence(d, true, 60100)).toBe("Sin conexión reciente");
 });
 it("busca en memoria sobre 1000 textos y filtra favoritos, origen y vencidos", async () => {
   const keys = await generateKeys();
@@ -88,18 +66,4 @@ it("ordena por caducidad con los permanentes al final y omite los vencidos", asy
     110,
     null,
   ]);
-});
-
-it("ofrece QR solo con HTTPS fuera del bucle local", () => {
-  for (const address of [
-    "http://127.0.0.1:43173",
-    "https://127.0.0.1",
-    "https://[::1]",
-    "https://localhost",
-    "https://app.localhost",
-    "http://192.168.1.2",
-  ])
-    expect(supportsMobileInvite(new URL(address))).toBe(false);
-  for (const address of ["https://192.168.1.2:8443", "https://clips.home.arpa"])
-    expect(supportsMobileInvite(new URL(address))).toBe(true);
 });

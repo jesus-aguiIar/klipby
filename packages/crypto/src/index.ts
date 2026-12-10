@@ -1,19 +1,14 @@
 import {
-  type Challenge,
   type Clip,
-  challenge,
   type Envelope,
   type Identity,
   identity,
   type Metadata,
   publicKey,
-  type RequestProof,
-  requestProof,
   sameMetadata,
   signedClip,
 } from "@klipby/protocol";
 import {
-  base64url,
   CompactEncrypt,
   CompactSign,
   calculateJwkThumbprint,
@@ -69,60 +64,13 @@ export async function validateIdentity(input: Identity) {
   );
   await Promise.all([importJWK(user.sign, "ES256"), importJWK(user.receive, "ECDH-ES")]);
 }
-export async function fingerprint(user: Identity) {
-  const bytes = await crypto.subtle.digest("SHA-256", utf8.encode(`${user.signId}.${user.receiveId}`));
-  return (
-    Array.from(new Uint8Array(bytes), (x) => x.toString(16).padStart(2, "0"))
-      .join("")
-      .match(/.{4}/g)
-      ?.join(" ") ?? ""
-  );
-}
-function sign(payload: Clip | Challenge | RequestProof, keys: Keys) {
+function sign(payload: Clip, keys: Keys) {
   return new CompactSign(utf8.encode(JSON.stringify(payload)))
     .setProtectedHeader({ alg: "ES256", typ: payload.purpose, kid: keys.identity.signId })
     .sign(keys.sign);
 }
 export function signClip(clip: Clip, keys: Keys) {
   return sign(signedClip.parse(clip), keys);
-}
-export function signChallenge(input: Challenge, keys: Keys, origin: string, space: string) {
-  const c = challenge.parse(input);
-  check(c.device === keys.identity.id && c.audience === origin && c.space === space);
-  return sign(c, keys);
-}
-export async function signRequest(
-  keys: Keys,
-  space: string,
-  audience: string,
-  nonce: string,
-  action: string,
-  body: string,
-) {
-  const digest = base64url.encode(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", utf8.encode(body))),
-  );
-  return sign(
-    requestProof.parse({
-      v: 1,
-      purpose: "device.request",
-      device: keys.identity.id,
-      space,
-      audience,
-      nonce,
-      method: "POST",
-      action,
-      digest,
-    }),
-    keys,
-  );
-}
-export async function verifyRequest(jws: string, user: Identity, expected: RequestProof) {
-  const actual = requestProof.parse(await verify(jws, user, "device.request"));
-  check(
-    expected.device === user.id &&
-      JSON.stringify(actual) === JSON.stringify(requestProof.parse(expected)),
-  );
 }
 async function verify(jws: string, author: Identity, purpose: string) {
   const header = decodeProtectedHeader(jws);
@@ -136,12 +84,6 @@ async function verify(jws: string, author: Identity, purpose: string) {
     algorithms: ["ES256"],
   });
   return JSON.parse(decode(payload));
-}
-export async function verifyChallenge(jws: string, user: Identity, expected: Challenge) {
-  const actual = challenge.parse(await verify(jws, user, expected.purpose));
-  check(
-    expected.device === user.id && JSON.stringify(actual) === JSON.stringify(challenge.parse(expected)),
-  );
 }
 export async function seal(data: string, to: Identity, purpose: "clip" | "local"): Promise<Envelope> {
   const jwe = await new CompactEncrypt(utf8.encode(data))

@@ -79,27 +79,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         editItem.submenu = edit
         NSApp.mainMenu = menu
         NSApp.activate(ignoringOtherApps: true)
-        let prompt = NSAlert()
-        prompt.messageText = "Conecta tu servidor de Klipby"
-        prompt.informativeText = "Usa la dirección HTTPS de tu servidor de confianza, sin códigos de invitación. Esta aplicación tiene su propia bóveda."
-        prompt.addButton(withTitle: "Conectar")
-        prompt.addButton(withTitle: "Cancelar")
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 28))
-        field.placeholderString = "https://equipo.local:8443"
-        field.stringValue = UserDefaults.standard.string(forKey: "server") ?? ""
-        prompt.accessoryView = field
-        prompt.window.initialFirstResponder = field
-        while true {
-            guard prompt.runModal() == .alertFirstButtonReturn else { NSApp.terminate(nil); return }
-            if let url = URL(string: field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)),
-               url.scheme == "https", url.host != nil, url.user == nil, url.password == nil,
-               url.query == nil, url.fragment == nil, url.path == "" || url.path == "/" {
-                origin = url.appendingPathComponent("", isDirectory: true)
-                break
-            }
-            prompt.informativeText = "Comprueba la dirección. Debe comenzar por https:// y no incluir ruta, usuario ni invitación."
-        }
-        UserDefaults.standard.set(origin.absoluteString, forKey: "server")
+        origin = URL(string: "https://klipby.netlify.app/")!
         let config = WKWebViewConfiguration()
         config.userContentController.addScriptMessageHandler(KeychainBridge(origin), contentWorld: .page, name: "klipby")
         web = WKWebView(frame: .zero, configuration: config)
@@ -114,6 +94,12 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     }
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if navigationAction.navigationType == .linkActivated, navigationAction.targetFrame == nil,
+           navigationAction.sourceFrame.isMainFrame, navigationAction.request.url == origin {
+            NSWorkspace.shared.open(origin)
+            decisionHandler(.cancel)
+            return
+        }
         guard let url = navigationAction.request.url, navigationAction.targetFrame?.isMainFrame == true,
               url.scheme == origin.scheme, url.host == origin.host, (url.port ?? 443) == (origin.port ?? 443),
               url.user == nil, url.password == nil else { decisionHandler(.cancel); return }
@@ -123,7 +109,7 @@ final class Desktop: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         if (error as NSError).code == NSURLErrorCancelled { return }
         let alert = NSAlert()
         alert.messageText = "No se pudo conectar"
-        alert.informativeText = "Comprueba la red local, el servidor y la confianza del certificado HTTPS."
+        alert.informativeText = "Comprueba tu conexión a Internet y vuelve a intentar abrir Klipby."
         alert.addButton(withTitle:"Reintentar")
         alert.addButton(withTitle:"Salir")
         if alert.runModal() == .alertFirstButtonReturn { web.load(URLRequest(url:origin)) } else { NSApp.terminate(nil) }

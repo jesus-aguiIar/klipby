@@ -15,6 +15,7 @@ export function useProtection(sync: Sync, onLock: () => Promise<void>) {
     async (reason: "idle" | "locked", propagate = false) => {
       if (!sync.user.vault || locking.current) return;
       locking.current = true;
+      sync.direct?.stop();
       document.documentElement.dataset.locking = "true";
       if (propagate) channel.current?.postMessage("lock");
       try {
@@ -77,7 +78,7 @@ export function useProtection(sync: Sync, onLock: () => Promise<void>) {
       window.removeEventListener("pageshow", check);
       window.removeEventListener("pagehide", hide);
     };
-  }, [lock, sync]);
+  }, [lock, sync, sync.user.vault]);
   return {
     guard,
     warning,
@@ -85,6 +86,7 @@ export function useProtection(sync: Sync, onLock: () => Promise<void>) {
     resume: async () => {
       last.current = Date.now();
       locking.current = false;
+      sync.direct?.start();
       setGuard(false);
       setWarning(true);
     },

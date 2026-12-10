@@ -1,7 +1,7 @@
-import { type Challenge, clipText } from "@klipby/protocol";
+import { clipText } from "@klipby/protocol";
 import { expect, it } from "vitest";
-import { put, token } from "../../../tests/contract.ts";
-import { generateKeys, openClip, seal, signChallenge, verifyChallenge } from "./index.ts";
+import { put } from "../../../tests/clipFixture.ts";
+import { generateKeys, openClip, seal } from "./index.ts";
 
 it("conserva Unicode, espacios y límite de bytes", () => {
   expect(clipText.parse("  hola\n")).toBe("  hola\n");
@@ -28,24 +28,4 @@ it("rechaza datos, firma, autor, destinatario y metadatos manipulados", async ()
   ).rejects.toThrow();
   await expect(openClip(box, keys, { ...meta, expiresAt: 123 }, keys.identity)).rejects.toThrow();
   await expect(openClip(box, keys, meta, other.identity)).rejects.toThrow();
-});
-it("vincula el desafío a contexto, identidad y propósito", async () => {
-  const keys = await generateKeys(),
-    device = keys.identity.id,
-    space = crypto.randomUUID(),
-    audience = "https://localhost";
-  const c: Challenge = {
-    v: 1,
-    device,
-    space,
-    audience,
-    purpose: "device.authenticate",
-    until: 60,
-    nonce: token(),
-  };
-  const proof = await signChallenge(c, keys, audience, space);
-  await expect(verifyChallenge(proof, keys.identity, c)).resolves.toBeUndefined();
-  await expect(verifyChallenge(proof, keys.identity, { ...c, nonce: token() })).rejects.toThrow();
-  expect(() => signChallenge(c, keys, "https://evil.test", space)).toThrow();
-  expect(() => signChallenge({ ...c, device: crypto.randomUUID() }, keys, audience, space)).toThrow();
 });

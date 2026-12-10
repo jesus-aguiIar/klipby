@@ -3,7 +3,6 @@ import {
   Layers,
   LockKeyhole,
   MonitorSmartphone,
-  RefreshCw,
   Settings2,
   ShieldCheck,
 } from "lucide-react";
@@ -11,18 +10,21 @@ import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react
 import { message } from "./api";
 import { type Appearance, preference, ThemeButton } from "./appearance";
 import { Clips } from "./Clips";
+import { configured } from "./cloudConfig";
 import type { Installation, Local } from "./local";
 import { Logo } from "./main";
 import { durations } from "./model";
 import { Popover } from "./Popover";
 import { useProtection } from "./privacy";
-
+import { Update } from "./pwa";
+import { Help, Settings } from "./Settings";
+import { Skeleton } from "./Skeleton";
+import { SyncControl } from "./SyncControl";
 import { Sync } from "./sync";
-import { Locked } from "./VaultPanel";
+import { CloudUnlock, Locked } from "./VaultPanel";
 
-const Devices = lazy(async () => ({ default: (await import("./Devices")).Devices }));
-const Settings = lazy(async () => ({ default: (await import("./Settings")).Settings }));
-const Help = lazy(async () => ({ default: (await import("./Settings")).Help }));
+const DirectDevices = lazy(async () => ({ default: (await import("./DirectDevices")).DirectDevices }));
+
 const pages = [
   { key: "clips", title: "Clips", icon: Layers },
   { key: "devices", title: "Dispositivos", icon: MonitorSmartphone },
@@ -58,17 +60,28 @@ export function Dashboard({
   const now = sync.now();
   useEffect(() => sync.start(), [sync]);
   useEffect(() => {
+    let next = Infinity;
+    for (const { clip } of view.cards) {
+      if (clip.expiresAt !== null && clip.expiresAt > now) next = Math.min(next, clip.expiresAt);
+    }
+    if (!Number.isFinite(next)) return;
+    const timer = window.setTimeout(
+      () => tick((n) => n + 1),
+      Math.min(2147483647, Math.max(0, next - Date.now())),
+    );
+    return () => window.clearTimeout(timer);
+  }, [view.cards, now]);
+  useEffect(() => {
     const update = () => tick((n) => n + 1);
     const navigate = () => {
       setPage(route());
       window.scrollTo(0, 0);
       requestAnimationFrame(() => document.querySelector<HTMLElement>(".page-title h1")?.focus());
     };
-    const timer = setInterval(update, 1000);
+
     window.addEventListener("hashchange", navigate);
     document.addEventListener("visibilitychange", update);
     return () => {
-      clearInterval(timer);
       window.removeEventListener("hashchange", navigate);
       document.removeEventListener("visibilitychange", update);
     };
@@ -90,7 +103,8 @@ export function Dashboard({
       .catch((e) => setError(message(e)));
   };
   const me = view.info?.devices.find((d) => d.id === user.keys.identity.id);
-  const online = view.online;
+  if (user.needsVault && !view.migration)
+    return <CloudUnlock sync={sync} rotating={user.needsVault === "rotating"} />;
   return (
     <>
       {view.migration && (
@@ -102,16 +116,11 @@ export function Dashboard({
             </h2>
             <progress aria-label="Activación de la bóveda" />
             <p>{view.migration}</p>
-            <small>
-              Mantén abierta esta pestaña hasta terminar. El historial original se conserva mientras
-              verificamos las copias.
-            </small>
+            <small>Deja esta pestaña abierta hasta que terminemos.</small>
           </div>
         </div>
       )}
-      {privacy.guard && user.vault && (
-        <Locked db={db} item={user.vault} pending={false} onOpen={privacy.resume} />
-      )}
+      {privacy.guard && user.vault && <Locked db={db} item={user.vault} onOpen={privacy.resume} />}
       <div
         hidden={privacy.guard}
         inert={privacy.guard || !!view.migration}
@@ -144,35 +153,11 @@ export function Dashboard({
                 >
                   <p.icon />
                   {p.title}
-                  {p.key === "devices" && view.info?.requests.some((r) => r.until > now) && (
-                    <span role="img" aria-label="Solicitud pendiente">
-                      •
-                    </span>
-                  )}
                 </a>
               ))}
             </nav>
             <div className="tools">
-              <button
-                className="connection"
-                data-online={online}
-                data-busy={view.busy}
-                title="Sincronizar ahora"
-                onClick={sync.sync}
-                aria-label="Sincronizar ahora"
-                aria-describedby="status"
-              >
-                <span id="status">
-                  {online
-                    ? me?.missing
-                      ? "Preparando historial"
-                      : view.busy
-                        ? "Sincronizando"
-                        : "Conectado"
-                    : "Sin conexión"}
-                </span>
-                <RefreshCw />
-              </button>
+              {configured && <SyncControl direct={sync.direct} view={view.direct} name={me?.name} />}
               <button
                 type="button"
                 aria-haspopup="dialog"
@@ -191,12 +176,14 @@ export function Dashboard({
                   className="security"
                 >
                   <h2>
-                    <ShieldCheck /> Cifrado de extremo a extremo
+                    <ShieldCheck /> {user.vault ? "Bóveda activa" : "Seguridad"}
                   </h2>
                   <p>
                     {user.vault
-                      ? "La bóveda está abierta en este dispositivo."
-                      : "La bóveda está desactivada. Este perfil puede abrir tus clips sin pedirte una frase."}
+                      ? "Bóveda abierta. Bloquéala si vas a dejar el equipo."
+                      : configured
+                        ? "Sin bóveda, tu cuenta de Google da acceso a tus clips."
+                        : "Quien abra Klipby aquí puede leer tus clips sin contraseña."}
                   </p>
                   {user.vault && (
                     <button
@@ -231,10 +218,6 @@ export function Dashboard({
           <div className="row page-title">
             <h1 tabIndex={-1}>{page.key === "clips" ? "Mis clips" : page.title}</h1>
             <div className="page-tools">
-              <small className="account" title={me?.name}>
-                <MonitorSmartphone />
-                <span>{me?.name ?? "Este dispositivo"}</span>
-              </small>
               {page.key !== "help" && (
                 <a className="mobile-help" href="#help" aria-label="Ayuda" title="Ayuda">
                   <HelpCircle />
@@ -242,6 +225,11 @@ export function Dashboard({
               )}
             </div>
           </div>
+          {view.direct?.error && (
+            <p className="notice" role="alert">
+              {view.direct.error}
+            </p>
+          )}
           {privacy.warning && (
             <p className="notice" role="alert">
               Conservamos la edición en esta pestaña porque no se pudo confirmar el guardado. Revisa el
@@ -261,34 +249,18 @@ export function Dashboard({
               </button>
             </p>
           )}
-          {Math.abs(view.offset) > 60000 && (
-            <p className="notice">
-              El reloj de este dispositivo difiere del servidor. Se usa la hora estimada del servidor.
-            </p>
-          )}
-          {view.notice && (
-            <p role="status" className="notice">
-              {view.notice}
-              <button onClick={sync.dismiss}>Entendido</button>
-            </p>
-          )}
           <div hidden={page.key !== "clips"}>
             <Clips
               active={page.key === "clips" && !privacy.guard && !view.migration}
               {...{ sync, view, duration, mono, now, run, shortcutsEnabled }}
             />
           </div>
-          <Suspense fallback={<p role="status">Abriendo sección…</p>}>
+          <Suspense fallback={<Skeleton label="Cargando dispositivos" panels />}>
             {page.key === "devices" &&
-              (view.info ? (
-                <Devices
-                  keys={user.keys}
-                  api={sync.api}
-                  info={view.info}
-                  {...{ now, online, run, db }}
-                />
+              (configured ? (
+                <DirectDevices sync={sync} view={view.direct} me={me} />
               ) : (
-                <p>Esperando el directorio del servidor…</p>
+                <p>Solo en este navegador.</p>
               ))}
 
             {page.key === "help" && <Help />}
@@ -304,11 +276,8 @@ export function Dashboard({
                   setShortcuts,
                   duration,
                   setDuration,
-                  me,
-                  run,
                   view,
                   sync,
-                  db,
                 }}
               />
             )}
@@ -316,9 +285,14 @@ export function Dashboard({
         </main>
         <footer className="privacy-caption">
           <ShieldCheck />
-          Cifrado de extremo a extremo
+          {user.vault
+            ? "Bóveda activa"
+            : configured
+              ? "Sincronización con Google"
+              : "Guardado en este equipo"}
         </footer>
       </div>
+      {!privacy.guard && !view.migration && <Update ready={() => sync.draftReady()} />}
     </>
   );
 }

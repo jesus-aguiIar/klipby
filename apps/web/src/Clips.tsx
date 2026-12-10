@@ -1,11 +1,10 @@
-import { type Clip, clipText, type Device, expired, receipts, textBytes } from "@klipby/protocol";
+import { type Clip, type Device, expired, textBytes } from "@klipby/protocol";
 import {
   ArrowUpDown,
   Check,
   ChevronDown,
   ClipboardPaste,
   Clock3,
-  CloudCheck,
   Copy,
   CornerDownLeft,
   Ellipsis,
@@ -25,7 +24,15 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { message } from "./api";
 import { ConfirmButton, ConfirmPopover } from "./Confirm";
 import { clearHeld, type Draft, heldDraft, holdDraft, readDraft, writeDraft } from "./local";
@@ -38,11 +45,11 @@ import {
   modify,
   newChange,
   type Order,
-  type Queued,
   sensitiveDuration,
 } from "./model";
 import { Popover } from "./Popover";
 import { Select } from "./Select";
+import { Skeleton } from "./Skeleton";
 import type { Sync, View } from "./sync";
 
 const modifier = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
@@ -205,23 +212,86 @@ function Composer({
     [saving, setSaving] = useState(false);
   const [hint, setHint] = useState("");
   const [collision, setCollision] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const pending = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+  const deadline = useRef<number | undefined>(undefined);
   const field = useRef<HTMLTextAreaElement>(null);
   const sequence = useRef(Promise.resolve()),
     version = useRef<string | null>(null);
   const changeNumber = useRef(0);
   const failed = useRef(false);
   const latest = useRef<Draft | null>(null);
+  const flush = useCallback(() => {
+    if (timer.current === undefined) return sequence.current;
+    window.clearTimeout(timer.current);
+    window.clearTimeout(deadline.current);
+    timer.current = deadline.current = undefined;
+    const next = latest.current;
+    const ticket = changeNumber.current;
+    sequence.current = sequence.current
+      .then(async () => {
+        if (ticket !== changeNumber.current) return;
+        version.current = await writeDraft(
+          sync.db,
+          sync.user.keys,
+          next?.text || next?.base ? next : null,
+          version.current,
+        );
+        if (ticket === changeNumber.current) {
+          clearHeld(sync.db);
+          failed.current = false;
+          pending.current = false;
+        }
+      })
+      .catch((e) => {
+        failed.current = true;
+        if (e instanceof Error && e.message === "draft") setCollision(true);
+        setHint(message(e));
+      });
+    return sequence.current;
+  }, [sync]);
   useEffect(() => {
+    const saveNow = () => void flush();
+    const hide = () => {
+      if (document.hidden) saveNow();
+    };
+    const leave = (event: BeforeUnloadEvent) => {
+      if (!pending.current) return;
+      saveNow();
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", saveNow);
+    window.addEventListener("install-state", saveNow);
+    window.addEventListener("beforeunload", leave);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", saveNow);
+      window.removeEventListener("install-state", saveNow);
+      window.removeEventListener("beforeunload", leave);
+      saveNow();
+    };
+  }, [flush]);
+  useEffect(() => {
+    if (!active) void flush();
+  }, [active, flush]);
+  useEffect(() => {
+    sync.restoredDraft = (value, id) => {
+      if (latest.current || version.current) return;
+      version.current = id;
+      latest.current = value;
+      setDraft(value);
+    };
     sync.preserveDraft = async () => {
-      await sequence.current;
+      await flush();
       if (failed.current && latest.current) await holdDraft(sync.db, sync.user.keys, latest.current);
     };
     sync.draftReady = async () => {
-      await sequence.current;
+      await flush();
       return !failed.current && ready && !saving;
     };
-  }, [sync, ready, saving]);
+  }, [sync, ready, saving, flush]);
   useEffect(() => {
     void Promise.all([readDraft(sync.db, sync.user.keys), heldDraft(sync.db, sync.user.keys)])
       .then(([current, held]) => {
@@ -236,41 +306,25 @@ function Composer({
         } else if (current) {
           version.current = current.id;
           setDraft(current.value);
-          setSaved(true);
         }
         setReady(true);
       })
       .catch((e) => setHint(message(e)));
   }, [sync]);
   const change = useCallback(
-    (next: Draft | null) => {
+    (next: Draft | null, typing = false) => {
       latest.current = next;
       setDraft(next);
-      setSaved(false);
       setHint("");
-      const ticket = ++changeNumber.current;
-      sequence.current = sequence.current
-        .then(async () => {
-          if (ticket !== changeNumber.current) return;
-          version.current = await writeDraft(
-            sync.db,
-            sync.user.keys,
-            next?.text || next?.base ? next : null,
-            version.current,
-          );
-          if (ticket === changeNumber.current) {
-            clearHeld(sync.db);
-            failed.current = false;
-            setSaved(true);
-          }
-        })
-        .catch((e) => {
-          failed.current = true;
-          if (e instanceof Error && e.message === "draft") setCollision(true);
-          setHint(message(e));
-        });
+      changeNumber.current++;
+      pending.current = true;
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(flush, 350);
+      // Keep a checkpoint even when the user types continuously.
+      deadline.current ??= window.setTimeout(flush, 2000);
+      if (!typing || !next?.text) void flush();
     },
-    [sync],
+    [flush],
   );
   const startEditing = useCallback(
     (clip: Clip) => {
@@ -310,7 +364,14 @@ function Composer({
       original.current = null;
     } else setPaused(true);
   };
+  const expiry = draft.base?.expiresAt;
+  const [, refreshExpiry] = useState(0);
   const stale = draft.base && expired(draft.base.expiresAt, sync.now());
+  useEffect(() => {
+    if (!expiry || stale) return;
+    const timer = window.setTimeout(() => refreshExpiry((n) => n + 1), Math.max(0, expiry - sync.now()));
+    return () => window.clearTimeout(timer);
+  }, [expiry, stale, sync]);
   useEffect(() => {
     if (stale || editing) return;
     const viewport = window.visualViewport;
@@ -330,14 +391,20 @@ function Composer({
       viewport?.removeEventListener("resize", reveal);
     };
   }, [stale, editing]);
-  const bytes = textBytes(draft.text);
-  const valid = ready && !saving && !stale && clipText.safeParse(draft.text).success;
+  const bytes = useMemo(() => textBytes(draft.text), [draft.text]);
+  const valid =
+    ready &&
+    !saving &&
+    !stale &&
+    bytes <= 65536 &&
+    !!draft.text.trim() &&
+    !/[\uD800-\uDFFF]/u.test(draft.text);
   async function save(separate = false) {
     if (!valid) return;
     setSaving(true);
     setHint("");
     try {
-      await sequence.current;
+      await flush();
       await sync.save(
         [
           newChange(
@@ -365,7 +432,7 @@ function Composer({
       failed.current = false;
       version.current = null;
       setDraft(null);
-      setSaved(false);
+      pending.current = false;
       setHint("");
     } catch (e) {
       if (e instanceof Error && e.message === "draft") setCollision(true);
@@ -464,7 +531,17 @@ function Composer({
           placeholder="Escribe o pega un texto…"
           disabled={!ready || saving}
           value={draft.text}
-          onChange={(e) => change({ ...draft, text: e.target.value })}
+          onBlur={() => void flush()}
+          onChange={(e) => {
+            const text = e.target.value;
+            const input = e.nativeEvent as InputEvent;
+            const bulk =
+              !input.isComposing &&
+              (input.inputType === "insertFromPaste" ||
+                input.inputType === "insertFromDrop" ||
+                Math.abs(text.length - draft.text.length) > 2);
+            change({ ...draft, text }, !bulk);
+          }}
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -476,8 +553,7 @@ function Composer({
       {draft.duration === sensitiveDuration && (
         <small className="sensitive-note">
           <EyeOff />
-          Vista oculta · Vence en 5 min o antes si ya tenía un vencimiento más próximo. Copiarlo lo
-          expone al portapapeles.
+          Oculto hasta 5 min. Si lo copias, queda en el portapapeles.
         </small>
       )}
       <div className="row actions">
@@ -518,13 +594,7 @@ function Composer({
       </div>
       {!stale && draft.text && (
         <small className="draft-meta" data-overflow={bytes > 65536}>
-          <span>
-            {bytes > 65536
-              ? "Supera el máximo de 64 KiB"
-              : saved
-                ? "Borrador guardado aquí"
-                : "Borrador"}
-          </span>
+          <span>{bytes > 65536 ? "Supera el máximo de 64 KiB" : "Borrador local"}</span>
           <span>
             {bytes < 1024
               ? `${bytes} B`
@@ -580,8 +650,7 @@ function ClipCard({
   run: Run;
 }) {
   const [menu, setMenu] = useState<HTMLButtonElement | null>(null);
-  const [expanded, expand] = useState(false),
-    [received, setReceived] = useState("");
+  const [expanded, expand] = useState(false);
   const { clip, createdAt } = card;
   const long = clip.text.length > 420 || clip.text.split("\n").length > 6;
   const [revealed, reveal] = useState(false);
@@ -602,7 +671,10 @@ function ClipCard({
   const checked = selection?.has(clip.operationId);
   const preview =
     long && !expanded ? `${clip.text.slice(0, 420).split("\n").slice(0, 6).join("\n")}…` : clip.text;
-  const source = devices.find((d) => d.id === clip.creator)?.name ?? "Dispositivo";
+  const source =
+    devices.find((d) => d.id === clip.creator)?.name ??
+    sync.view().direct?.peers.find((p) => p.id === clip.creator)?.name ??
+    "Otro dispositivo";
   return (
     <article className="clip-item" data-selected={checked} data-kind={link ? "url" : "text"}>
       <div className="clip-kind">
@@ -673,33 +745,6 @@ function ClipCard({
           {clip.expiresAt && "Vence "}
           <When time={clip.expiresAt} />
         </span>
-        <button
-          className="delivery"
-          aria-label="Guardado en el servidor"
-          title="Guardado en el servidor · Ver dispositivos que lo recibieron"
-          aria-expanded={Boolean(received)}
-          onClick={() =>
-            received
-              ? setReceived("")
-              : run(async () => {
-                  const ids = await sync.api.post("receipts", receipts, {
-                    clipId: clip.clipId,
-                    revision: clip.revision,
-                  });
-                  setReceived(
-                    ids.length
-                      ? "Copia guardada por " +
-                          devices
-                            .filter((d) => ids.includes(d.id))
-                            .map((d) => d.name)
-                            .join(", ")
-                      : "Aún sin confirmaciones",
-                  );
-                })
-          }
-        >
-          <CloudCheck />
-        </button>
       </div>
       <div className="clip-actions">
         <button
@@ -754,11 +799,6 @@ function ClipCard({
           </Popover>
         )}
       </div>
-      {received && (
-        <small className="receipt" role="status">
-          {received}
-        </small>
-      )}
     </article>
   );
 }
@@ -769,56 +809,6 @@ const privateText = {
   autoCapitalize: "none",
 } as const;
 type Run = (action: () => Promise<unknown>) => void;
-function PendingCard({ q, sync, current, run }: { q: Queued; sync: Sync; current?: Card; run: Run }) {
-  const { value, entry } = q;
-  return (
-    <article className="panel card pending">
-      <h3>
-        {entry.issue === "conflict"
-          ? "Conflicto de versiones"
-          : entry.issue === "quota"
-            ? "Sin espacio en el servidor"
-            : "Guardado aquí · Pendiente de enviar"}
-      </h3>
-      <p className="body">
-        {value.kind === "delete" ? "Eliminar clip" : value.sensitive ? "Clip sensible" : value.text}
-      </p>
-      {entry.issue && (
-        <>
-          <h3>Versión del servidor</h3>
-          <p className="body">
-            {current?.clip.sensitive ? "Clip sensible" : (current?.clip.text ?? "Ya no está disponible")}
-          </p>
-          <div className="flex gap-2 flex-wrap">
-            {value.kind === "put" && (
-              <button onClick={() => run(() => sync.resolve(q, true))}>Guardar como nuevo</button>
-            )}
-            {current && (
-              <ConfirmButton
-                title="Resolver conflicto"
-                detail="Tu cambio se aplicará sobre la última versión compartida del clip."
-                action={value.kind === "delete" ? "Eliminar" : "Reemplazar"}
-                onAccept={() => run(() => sync.resolve(q, false))}
-              >
-                {value.kind === "delete" ? "Eliminar versión actual" : "Reemplazar versión actual"}
-              </ConfirmButton>
-            )}
-            <ConfirmButton
-              className="danger"
-              title="Descartar cambio"
-              detail="Se eliminará tu cambio local y se conservará la versión del servidor."
-              action="Descartar"
-              onAccept={() => run(() => sync.discard(entry))}
-            >
-              Descartar cambio
-            </ConfirmButton>
-          </div>
-        </>
-      )}
-      {value.kind === "put" && <CopyButton text={value.text} />}
-    </article>
-  );
-}
 export function Clips({
   active,
   sync,
@@ -858,16 +848,14 @@ export function Clips({
     }
   }, [active]);
   const devices = view.info?.devices ?? [];
-  const queue = view.queue.filter((q) => !expired(q.value.expiresAt, now));
-  const pending = new Set(queue.map((q) => q.value.clipId));
   const all = view.cards.filter((c) => !expired(c.clip.expiresAt, now));
-  const cards = filterCards(view.cards, query, favorites, origin, now, links, order).filter(
-    (c) => !pending.has(c.clip.clipId),
-  );
+  const cards = filterCards(view.cards, query, favorites, origin, now, links, order);
   const visible = cards.slice(0, limit);
   const selected = selection ? visible.filter((c) => selection.has(c.clip.operationId)) : [];
   const extra = Number(links) + Number(Boolean(origin)) + Number(order !== "recent");
   const filtered = Boolean(query || favorites || origin || links);
+  const loading =
+    !view.error && !view.cards.length && (!view.info || view.direct?.status === "starting");
   const reset = () => {
     setLimit(30);
     setSelection(null);
@@ -922,19 +910,8 @@ export function Clips({
   return (
     <div className="stack clips">
       <Composer active={active} sync={sync} duration={duration} edit={edit} onEdit={setEdit} />
-      {queue.map((q) => (
-        <PendingCard
-          key={q.entry.box.jwe.slice(-22)}
-          q={q}
-          current={all.find((c) => c.clip.clipId === q.value.clipId)}
-          sync={sync}
-          run={run}
-        />
-      ))}
       <div className="history">
-        <h2>
-          Historial <span aria-live="polite">{cards.length}</span>
-        </h2>
+        <h2>Historial {!loading && <span aria-live="polite">{cards.length}</span>}</h2>
         {(all.length > 0 || selection) && (
           <div className="history-actions">
             <button
@@ -1013,19 +990,24 @@ export function Clips({
         {more && active && (
           <Popover anchor={more} className="advanced" title="Filtros" close={() => setMore(null)}>
             <h2>Filtros</h2>
-            <Select
-              label="Filtrar por dispositivo"
-              icon={MonitorSmartphone}
-              value={origin}
-              options={[
-                { value: "", label: "Todos los dispositivos" },
-                ...devices.map((d) => ({ value: d.id, label: d.name })),
-              ]}
-              onChange={(v) => {
-                setOrigin(v);
-                reset();
-              }}
-            />
+            {view.direct?.active && (
+              <Select
+                label="Filtrar por dispositivo"
+                icon={MonitorSmartphone}
+                value={origin}
+                options={[
+                  { value: "", label: "Todos los dispositivos" },
+                  ...view.direct.peers.map((d) => ({
+                    value: d.self ? sync.user.keys.identity.id : d.id,
+                    label: d.name,
+                  })),
+                ]}
+                onChange={(v) => {
+                  setOrigin(v);
+                  reset();
+                }}
+              />
+            )}
             <Select<Order>
               label="Ordenar clips"
               icon={ArrowUpDown}
@@ -1085,7 +1067,6 @@ export function Clips({
               className="danger"
               aria-label="Vaciar historial"
               title="Vaciar historial"
-              disabled={queue.length > 0}
               aria-haspopup="dialog"
               onClick={(e) => setRemoval({ anchor: e.currentTarget, cards: all, scope: "history" })}
             >
@@ -1135,20 +1116,15 @@ export function Clips({
           Ver más clips
         </button>
       )}
-      {!cards.length && !queue.length && (
+      {loading && <Skeleton label="Cargando historial" />}
+      {!loading && !cards.length && (
         <div className="empty">
           <div className="empty-art" aria-hidden="true">
             <span />
             <span />
             <span>{filtered ? <Search /> : <FileText />}</span>
           </div>
-          <h3>
-            {filtered
-              ? "No hay coincidencias"
-              : devices.find((d) => d.id === view.info?.selfId)?.missing
-                ? "Preparando historial"
-                : "Aún no hay clips"}
-          </h3>
+          <h3>{filtered ? "No hay coincidencias" : "Aún no hay clips"}</h3>
           <p>
             {filtered
               ? "Prueba con otro texto o cambia los filtros."
@@ -1192,10 +1168,7 @@ function RemovePopover({
   scope,
   close,
   remove,
-}: Removal & {
-  close: () => void;
-  remove: (targets: Card[]) => void;
-}) {
+}: Removal & { close: () => void; remove: (targets: Card[]) => void }) {
   const [keep, setKeep] = useState(scope === "history");
   const targets = keep ? cards.filter((c) => !c.clip.favorite) : cards;
   const title =
@@ -1208,10 +1181,8 @@ function RemovePopover({
     <Popover anchor={anchor} title={title} close={close} className="confirmation">
       <h2>{title}</h2>
       <p>
-        {scope === "single"
-          ? "Este clip se eliminará de todos los dispositivos vinculados."
-          : "Los clips se eliminarán de todos los dispositivos vinculados."}{" "}
-        Esta acción no se puede deshacer.
+        Si sincronizas este historial, el borrado se aplicará a los dispositivos vinculados. Esta acción
+        no se puede deshacer.
       </p>
       {scope !== "single" && cards.some((c) => c.clip.favorite) && (
         <label className="check">

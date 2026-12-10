@@ -168,6 +168,8 @@ button[data-copied="true"] {
 }
 input:not([type="checkbox"], [type="radio"]),
 textarea {
+  appearance: none;
+  -webkit-appearance: none;
   border: 1px solid var(--line);
   width: 100%;
   min-width: 0;
@@ -292,6 +294,19 @@ dialog {
   max-width: 640px;
   margin: 12px auto;
   box-shadow: var(--shadow);
+}
+#root > .app-update {
+  width: min(640px, calc(100% - 28px));
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.app-update span {
+  flex: 1 1 180px;
+}
+.app-update button {
+  flex: 1 0 auto;
+  min-height: 44px;
 }
 dialog {
   margin: auto;

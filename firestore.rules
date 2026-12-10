@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function google(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function box(s) {
+      return s is string && s.size() >= 40 && s.size() <= 610000 && s.matches('^K1[.][A-Za-z0-9_-]+$');
+    }
+    function raw(k) { return k is string && k.matches('^[A-Za-z0-9_-]{43}$'); }
+    function protectedFields(d) {
+      return raw(d.salt) && box(d.phrase) && d.phrase.size() < 1024
+        && box(d.rescue) && d.rescue.size() < 1024;
+    }
+    match /users/{uid} {
+      allow get: if google(uid);
+      allow create: if google(uid) && request.resource.data.keys().hasOnly(['mode','key'])
+        && request.resource.data.mode == 'account' && raw(request.resource.data.key);
+      allow update: if google(uid) && (
+        (resource.data.mode == 'account' && request.resource.data.mode == 'rotating'
+          && request.resource.data.keys().hasOnly(['mode','key','salt','phrase','rescue'])
+          && request.resource.data.key == resource.data.key && protectedFields(request.resource.data))
+        || (resource.data.mode == 'rotating' && request.resource.data.mode == 'vault'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mode','key'])
+          && !('key' in request.resource.data))
+      );
+      match /{kind}/{id} {
+        function allowed() { return google(uid) && kind in ['clips','devices']; }
+        function writable(d) {
+          let profile = get(/databases/$(database)/documents/users/$(uid)).data;
+          return d.epoch == (profile.mode == 'account' ? 0 : 1)
+            && (profile.mode != 'rotating' || (resource.data.epoch == 0 && d.epoch == 1));
+        }
+        allow read: if allowed();
+        allow create, update: if allowed() && id.matches('^[a-f0-9-]{36}$')
+          && request.resource.data.keys().hasOnly(['epoch','box','at'])
+          && request.resource.data.at == request.time && box(request.resource.data.box)
+          && (kind == 'clips' || request.resource.data.box.size() < 1024)
+          && writable(request.resource.data);
+      }
+    }
+  }
+}
